@@ -1,3 +1,9 @@
+/**
+ * Écran de saisie ou de correction d'une panne et de sa réparation (route `/repair-form`, en modale).
+ *
+ * Paramètres : `vehicleId` (obligatoire) et `id` (présent en correction).
+ * Symptômes, diagnostic, travaux, garage, main-d'œuvre, pièces changées (avec total) et statut.
+ */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -17,12 +23,14 @@ import {
   T,
 } from '@/components/ui';
 import { useTheme } from '@/constants/theme';
-import { deleteRepair, getLastMileage, getRepair, getVehicle, listParts, saveRepair } from '@/db/repo';
+import { deleteRepair, getLastMileage, getRepair, getVehicle, listParts, saveRepair } from '@/db';
 import { REPAIR_STATUSES } from '@/lib/constants';
 import { formatEuro, numberToInput, parseNumber, todayIso } from '@/lib/format';
 import type { RepairStatus, Vehicle } from '@/lib/types';
 
+/** Pièce en cours de saisie : valeurs gardées en texte jusqu'à l'enregistrement. */
 interface PartDraft {
+  /** Clé stable pour React (les pièces n'ont pas encore d'identifiant en base). */
   key: number;
   name: string;
   reference: string;
@@ -30,9 +38,12 @@ interface PartDraft {
   unitPrice: string;
 }
 
+/** Compteur des clés de pièces. */
 let partKey = 0;
+/** Nouvelle ligne de pièce vide (quantité 1). */
 const emptyPart = (): PartDraft => ({ key: ++partKey, name: '', reference: '', quantity: '1', unitPrice: '' });
 
+/** Écran de saisie d'une réparation. */
 export default function RepairFormScreen() {
   const params = useLocalSearchParams<{ vehicleId: string; id?: string }>();
   const vehicleId = Number(params.vehicleId);
@@ -107,9 +118,11 @@ export default function RepairFormScreen() {
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
+  /** Modifie un ou plusieurs champs d'une pièce. */
   const updatePart = (key: number, patch: Partial<PartDraft>) =>
     setParts((list) => list.map((p) => (p.key === key ? { ...p, ...patch } : p)));
 
+  /** Valide puis enregistre la réparation et ses pièces, et revient à la fiche véhicule. */
   const onSave = async () => {
     setSubmitted(true);
     if (hasErrors) return;
@@ -145,6 +158,7 @@ export default function RepairFormScreen() {
     }
   };
 
+  /** Demande confirmation puis supprime la réparation et ses pièces. */
   const onDelete = () =>
     Alert.alert('Supprimer cette réparation ?', 'Les pièces associées seront aussi supprimées.', [
       { text: 'Annuler', style: 'cancel' },

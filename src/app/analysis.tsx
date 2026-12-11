@@ -1,12 +1,21 @@
+/**
+ * Écran « Analyse & bilan » (route `/analysis`, paramètre facultatif `vehicleId`).
+ *
+ * Pour tous les véhicules ou un seul, sur 12 mois, 24 mois, 5 ans ou tout l'historique :
+ * bilan chiffré, comparaison entre véhicules, graphiques mensuels ou liste, et extraction CSV.
+ * Les calculs sont faits en mémoire par `lib/analytics`.
+ */
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 
-import { SERIES_COLORS, TimeChart, monthLabel } from '@/components/charts';
-import { Button, Card, ChipSelect, EmptyState, FormScreen, InfoLine, Loading, Row, SectionTitle, T } from '@/components/ui';
-import { Fonts, Paper, Spacing } from '@/constants/theme';
-import { loadAnalysisData } from '@/db/repo';
+import { ChartCard } from '@/components/analysis/chart-card';
+import { MonthTable } from '@/components/analysis/month-table';
+import { SummaryCard, VehicleComparison } from '@/components/analysis/summary-card';
+import { SERIES_COLORS, TimeChart } from '@/components/analysis/time-chart';
+import { Button, ChipSelect, EmptyState, FormScreen, Loading, SectionTitle, T } from '@/components/ui';
+import { loadAnalysisData } from '@/db';
 import { useFocusData } from '@/hooks/use-focus-data';
 import {
   CO2_NOTE,
@@ -17,15 +26,15 @@ import {
   periodStart,
   summarize,
   type AnalysisInput,
-  type MonthRow,
-  type Summary,
 } from '@/lib/analytics';
 import { operationLabel, quantityUnit } from '@/lib/constants';
-import { formatDate, formatEuro, formatKm, formatNumber, todayIso } from '@/lib/format';
+import { formatNumber, todayIso } from '@/lib/format';
 import { csvName, shareCsv } from '@/lib/share';
 
+/** Valeur du sélecteur de véhicule qui signifie « tous les véhicules ». */
 const ALL = 'all';
 
+/** Périodes proposées, en nombre de mois (« all » : tout l'historique). */
 const PERIODS = [
   { value: '12', label: '12 mois' },
   { value: '24', label: '24 mois' },
@@ -34,17 +43,16 @@ const PERIODS = [
 ] as const;
 type Period = (typeof PERIODS)[number]['value'];
 
+/** Modes d'affichage du détail mensuel. */
 const VIEWS = [
   { value: 'charts', label: 'Graphiques' },
   { value: 'list', label: 'Liste' },
 ] as const;
 
+/** Montant arrondi à l'euro, pour les graduations et lectures du graphique des dépenses. */
 const euro0 = (v: number) => `${formatNumber(v, 0)} €`;
 
-function formatCo2(kg: number): string {
-  return kg >= 1000 ? `${formatNumber(kg / 1000, 2)} t` : `${formatNumber(kg, 0)} kg`;
-}
-
+/** Écran d'analyse. */
 export default function AnalysisScreen() {
   const params = useLocalSearchParams<{ vehicleId?: string }>();
   const db = useSQLiteContext();
@@ -53,16 +61,20 @@ export default function AnalysisScreen() {
   const [view, setView] = useState<'charts' | 'list'>('charts');
   const [exporting, setExporting] = useState<string | null>(null);
 
+  // Toutes les données, rechargées au retour sur l'écran ; le filtrage se fait en mémoire.
   const { data, error } = useFocusData(useCallback(() => loadAnalysisData(db), [db]));
 
+  /** Données restreintes au véhicule choisi (ou toutes). */
   const scoped: AnalysisInput | null = useMemo(() => {
     if (!data) return null;
     return target === ALL ? data : forVehicle(data, Number(target));
   }, [data, target]);
 
+  /** Premier mois inclus (« aaaa-mm »), ou `null` pour tout l'historique. */
   const from = period === 'all' ? null : periodStart(Number(period));
   const months = useMemo(() => (scoped ? monthly(scoped, from) : []), [scoped, from]);
   const summary = useMemo(() => (scoped ? summarize(scoped, from) : null), [scoped, from]);
+  /** Bilan de chaque véhicule ayant de l'activité sur la période (comparaison). */
   const perVehicle = useMemo(
     () =>
       data && target === ALL
@@ -80,6 +92,11 @@ export default function AnalysisScreen() {
   const unit = target === ALL ? 'L' : quantityUnit(scoped.vehicles[0]?.fuel_type ?? 'gazole');
   const periodLabel = PERIODS.find((p) => p.value === period)!.label;
 
+  /**
+   * Génère le CSV demandé et ouvre le menu de partage d'Android.
+   *
+   * @param kind `history` : historique complet réimportable ; `monthly` : bilan mensuel de la période.
+   */
   const doExport = async (kind: 'history' | 'monthly') => {
     setExporting(kind);
     try {
@@ -95,6 +112,7 @@ export default function AnalysisScreen() {
     }
   };
 
+  /** Mois en abscisse des graphiques. */
   const m = months.map((r) => r.month);
 
   return (
@@ -115,7 +133,7 @@ export default function AnalysisScreen() {
         <>
           <SummaryCard s={summary} unit={unit} names={new Map(data.vehicles.map((v) => [v.id, v.name]))} />
 
-          {target === ALL && perVehicle.length > 1 ? <Comparison rows={perVehicle} /> : null}
+          {target === ALL && perVehicle.length > 1 ? <VehicleComparison rows={perVehicle} /> : null}
 
           <ChipSelect options={[...VIEWS]} value={view} onChange={setView} />
 
@@ -190,87 +208,5 @@ export default function AnalysisScreen() {
         disabled={months.length === 0}
       />
     </FormScreen>
-  );
-}
-
-function SummaryCard({ s, unit, names }: { s: Summary; unit: string; names: Map<number, string> }) {
-  return (
-    <Card>
-      <T style={{ fontFamily: Fonts.title, fontSize: 22 }}>Bilan</T>
-      <InfoLine label="Distance" value={formatKm(s.distance)} />
-      <InfoLine label={`Carburant (${unit})`} value={formatNumber(s.quantity, 0)} />
-      <InfoLine label="Consommation" value={s.consumption != null ? `${formatNumber(s.consumption, 2)} ${unit}/100 km` : '—'} />
-      <InfoLine label={`Prix moyen`} value={s.avgPrice != null ? `${formatNumber(s.avgPrice, 3)} €/${unit}` : '—'} />
-      <InfoLine label="Carburant / km" value={s.fuelCostPerKm != null ? `${formatNumber(s.fuelCostPerKm, 3)} €` : '—'} />
-      <InfoLine label="Coût total / km" value={s.totalCostPerKm != null ? `${formatNumber(s.totalCostPerKm, 3)} €` : '—'} />
-      <InfoLine label={`Distance / ${unit}`} value={s.kmPerUnit != null ? `${formatNumber(s.kmPerUnit, 1)} km` : '—'} />
-      <InfoLine label="Distance / €" value={s.kmPerEuro != null ? `${formatNumber(s.kmPerEuro, 1)} km` : '—'} />
-      <InfoLine label="Dépense carburant" value={formatEuro(s.fuelCost)} />
-      <InfoLine label="Entretien & réparations" value={formatEuro(s.otherCost)} />
-      <InfoLine label="CO₂ émis" value={`${formatCo2(s.co2)}${s.co2PerKm != null ? ` · ${formatNumber(s.co2PerKm, 0)} g/km` : ''}`} />
-      <View style={{ height: 1.5, backgroundColor: Paper.text, opacity: 0.6, marginTop: 4 }} />
-      <InfoLine label="TOTAL" value={<T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{formatEuro(s.totalCost)}</T>} />
-      {s.gaps.length ? (
-        <T variant="muted" style={{ color: Paper.warning, marginTop: Spacing.sm }}>
-          {`Historique incomplet : ${s.gaps.length} interruption${s.gaps.length > 1 ? 's' : ''} (pleins non saisis), exclue${s.gaps.length > 1 ? 's' : ''} des calculs — `}
-          {s.gaps
-            .map((g) => `${names.get(g.vehicleId) ?? ''} ${formatDate(g.date)} : ${formatKm(g.distance)}`)
-            .join(' ; ')}
-        </T>
-      ) : null}
-    </Card>
-  );
-}
-
-function Comparison({ rows }: { rows: { v: { id: number; name: string }; s: Summary }[] }) {
-  return (
-    <Card>
-      <T style={{ fontFamily: Fonts.title, fontSize: 22 }}>Par véhicule</T>
-      {rows.map(({ v, s }) => (
-        <View key={v.id} style={{ marginTop: Spacing.sm }}>
-          <T variant="subtitle">{v.name}</T>
-          <InfoLine label="Distance" value={formatKm(s.distance)} />
-          <InfoLine label="Consommation" value={s.consumption != null ? `${formatNumber(s.consumption, 2)} L/100` : '—'} />
-          <InfoLine label="Carburant / km" value={s.fuelCostPerKm != null ? `${formatNumber(s.fuelCostPerKm, 3)} €` : '—'} />
-          <InfoLine label="Distance / L · / €" value={`${s.kmPerUnit != null ? formatNumber(s.kmPerUnit, 1) : '—'} km · ${s.kmPerEuro != null ? formatNumber(s.kmPerEuro, 1) : '—'} km`} />
-          <InfoLine label="Dépenses" value={formatEuro(s.totalCost)} />
-          <InfoLine label="CO₂" value={formatCo2(s.co2)} />
-        </View>
-      ))}
-    </Card>
-  );
-}
-
-function ChartCard({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <Card>
-      <T style={{ fontFamily: Fonts.title, fontSize: 20 }}>{title}</T>
-      {children}
-      {note ? <Text style={{ fontFamily: Fonts.hand, fontSize: 13, color: Paper.textSecondary, marginTop: 4 }}>{note}</Text> : null}
-    </Card>
-  );
-}
-
-/** Vue liste : un mois par ligne, du plus récent au plus ancien. */
-function MonthTable({ rows, unit }: { rows: MonthRow[]; unit: string }) {
-  const sorted = [...rows].reverse().filter((r) => r.fills > 0 || r.otherCost > 0);
-  if (sorted.length === 0) return <EmptyState title="Aucun mois renseigné" />;
-  return (
-    <>
-      {sorted.map((r) => (
-        <Card key={r.month}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T style={{ fontFamily: Fonts.title, fontSize: 19 }}>{monthLabel(r.month)}</T>
-            <T variant="ink" style={{ fontWeight: '700', fontSize: 18 }}>{formatEuro(r.fuelCost + r.otherCost)}</T>
-          </Row>
-          <InfoLine label="Distance" value={formatKm(r.distance)} />
-          <InfoLine label={`Carburant`} value={`${formatNumber(r.quantity, 1)} ${unit} · ${formatEuro(r.fuelCost)}`} />
-          {r.otherCost ? <InfoLine label="Entretien & réparations" value={formatEuro(r.otherCost)} /> : null}
-          <InfoLine label="Consommation" value={r.consumption != null ? `${formatNumber(r.consumption, 2)} ${unit}/100` : '—'} />
-          <InfoLine label="Prix moyen" value={r.avgPrice != null ? `${formatNumber(r.avgPrice, 3)} €/${unit}` : '—'} />
-          <InfoLine label="CO₂" value={formatCo2(r.co2)} />
-        </Card>
-      ))}
-    </>
   );
 }

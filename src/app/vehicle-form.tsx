@@ -1,3 +1,9 @@
+/**
+ * Écran de création ou de modification d'un véhicule (route `/vehicle-form`, en modale).
+ *
+ * Paramètre : `id` (présent en modification). Photo, identité, carburant, usage, réservoir,
+ * kilométrage initial, date de 1re mise en circulation et notes.
+ */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -5,14 +11,16 @@ import { Alert, Pressable, View } from 'react-native';
 
 import { Button, ChipSelect, DateField, Field, FormScreen, Loading, Row, SectionTitle, T, TapedPhoto } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { deleteVehicle, getVehicle, saveVehicle } from '@/db/repo';
+import { deleteVehicle, getVehicle, saveVehicle } from '@/db';
 import { FUEL_TYPES, USAGES } from '@/lib/constants';
 import { numberToInput, parseNumber } from '@/lib/format';
 import { deletePhoto, pickVehiclePhoto } from '@/lib/photo';
 import type { FuelType, VehicleUsage } from '@/lib/types';
 
+/** Format d'un VIN : 17 caractères, sans I, O ni Q (norme ISO 3779). */
 const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
 
+/** Écran de saisie d'un véhicule. */
 export default function VehicleFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editId = id ? Number(id) : undefined;
@@ -70,6 +78,7 @@ export default function VehicleFormScreen() {
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
+  /** Propose appareil photo ou galerie ; l'ancienne photo est supprimée si elle est remplacée. */
   const choosePhoto = async () => {
     const uri = await pickVehiclePhoto();
     if (uri) {
@@ -78,6 +87,7 @@ export default function VehicleFormScreen() {
     }
   };
 
+  /** Valide puis enregistre le véhicule et revient à l'écran précédent. */
   const onSave = async () => {
     setSubmitted(true);
     if (hasErrors) return;
@@ -111,6 +121,7 @@ export default function VehicleFormScreen() {
     }
   };
 
+  /** Demande confirmation puis supprime le véhicule, tout son historique et sa photo. */
   const onDelete = () => {
     Alert.alert(
       'Supprimer ce véhicule ?',

@@ -1,3 +1,9 @@
+/**
+ * Écran d'import d'un historique CSV (route `/import`, en modale).
+ *
+ * 1. choix du fichier ; 2. aperçu par véhicule du fichier, avec destination à choisir
+ * (véhicule existant ou nouveau) ; 3. import, doublons ignorés, et bilan.
+ */
 import { File } from 'expo-file-system';
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -6,21 +12,25 @@ import { Alert, View } from 'react-native';
 
 import { Button, Card, ChipSelect, FormScreen, InfoLine, SectionTitle, T } from '@/components/ui';
 import { Fonts, Paper, Spacing } from '@/constants/theme';
-import { importRows, listVehicles, type ImportReport, type ImportTarget, type VehicleSummary } from '@/db/repo';
+import { importRows, listVehicles, type ImportReport, type ImportTarget, type VehicleSummary } from '@/db';
 import { FUEL_TYPES } from '@/lib/constants';
 import { groupByVehicle, parseCsv, type ParseResult, type VehicleGroup } from '@/lib/csv-import';
 import { readText } from '@/lib/files';
 import { formatDate, formatKm } from '@/lib/format';
 import type { FuelType } from '@/lib/types';
 
+/** Valeur de destination qui signifie « créer un nouveau véhicule ». */
 const NEW = 'new';
 
+/** Destination choisie pour un véhicule du fichier. */
 interface Choice {
   /** id du véhicule existant, ou NEW */
   target: string;
+  /** Carburant du véhicule à créer. */
   fuel: FuelType;
 }
 
+/** Écran d'import CSV. */
 export default function ImportScreen() {
   const db = useSQLiteContext();
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([]);
@@ -35,6 +45,10 @@ export default function ImportScreen() {
     listVehicles(db).then(setVehicles);
   }, [db]);
 
+  /**
+   * Ouvre le sélecteur de fichiers, lit et analyse le CSV, puis propose pour chaque véhicule
+   * du fichier le véhicule existant de même nom, ou à défaut d'en créer un.
+   */
   const pick = async () => {
     let picked: File;
     try {
@@ -69,6 +83,7 @@ export default function ImportScreen() {
     }
   };
 
+  /** Importe les lignes vers les destinations choisies et affiche le bilan. */
   const run = async () => {
     if (!parsed) return;
     setBusy(true);

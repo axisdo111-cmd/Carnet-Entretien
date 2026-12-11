@@ -1,11 +1,17 @@
+/**
+ * Pictogrammes tracés à l'encre (trait 2 px, extrémités arrondies), sur une grille 24 × 24.
+ */
 import Svg, { Path, Rect } from 'react-native-svg';
 
-/** Pictogrammes tracés à l'encre (trait 2 px, extrémités arrondies), grille 24 × 24. */
+/** Propriétés communes des pictogrammes. */
 interface IconProps {
+  /** Couleur du trait. */
   color: string;
+  /** Côté en points (28 par défaut). */
   size?: number;
 }
 
+/** Attributs de trait communs à tous les pictogrammes. */
 const stroke = (color: string) => ({
   stroke: color,
   strokeWidth: 2,

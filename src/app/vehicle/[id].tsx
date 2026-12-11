@@ -1,63 +1,81 @@
+/**
+ * Écran « fiche véhicule » : identité, accès rapides (analyse, carburant, ajout), échéances,
+ * relevé des coûts, derniers remplacements et historique en trois intercalaires.
+ *
+ * L'historique est une liste virtualisée : seules les fiches visibles sont dessinées,
+ * ce qui garde l'écran fluide avec des centaines de pleins.
+ */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ChartIcon, PlusIcon, PumpIcon } from '@/components/icons';
 import {
   Card,
+  ChartIcon,
   EmptyState,
   Fab,
   IconButton,
   InfoLine,
   Loading,
   PaperPage,
+  PlusIcon,
+  PumpIcon,
   Row,
   SectionTitle,
   StampBadge,
   T,
   TapedPhoto,
 } from '@/components/ui';
-import { Fonts, MarginInset, Paper, Radius, Spacing, useTheme } from '@/constants/theme';
-import {
-  getLastMileage,
-  getVehicle,
-  lastOperations,
-  listFuel,
-  listMaintenance,
-  listRepairs,
-} from '@/db/repo';
+import { FuelRow, MaintenanceRow, RepairRow } from '@/components/vehicle/entry-rows';
+import { TabDividers } from '@/components/vehicle/tab-dividers';
+import { Fonts, MarginInset, Spacing, useTheme } from '@/constants/theme';
+import { getLastMileage, getVehicle, lastOperations, listFuel, listMaintenance, listRepairs } from '@/db';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { fuelLabel, operationLabel, quantityUnit, USAGES } from '@/lib/constants';
-import { formatDate, formatEuro, formatKm, formatNumber, fromIsoDate } from '@/lib/format';
+import { computeDueAlerts } from '@/lib/due-alerts';
+import { formatDate, formatEuro, formatKm, formatNumber } from '@/lib/format';
 import { computeConsumption, detectGaps } from '@/lib/stats';
 import type { FuelEntry, MaintenanceEntry, RepairWithTotal } from '@/lib/types';
 
+/** Intercalaire affiché. */
 type Tab = 'fuel' | 'maintenance' | 'repairs';
 
+/** Libellé de l'intercalaire et du tampon d'ajout correspondant. */
 const TABS: { value: Tab; label: string; fab: string }[] = [
   { value: 'fuel', label: 'Pleins', fab: 'Plein' },
   { value: 'maintenance', label: 'Entretiens', fab: 'Entretien' },
   { value: 'repairs', label: 'Pannes', fab: 'Panne' },
 ];
 
-type ListEntry =
-  | (FuelEntry & { kind: 'fuel' })
-  | (MaintenanceEntry & { kind: 'maintenance' })
-  | (RepairWithTotal & { kind: 'repairs' });
-
+/** Message affiché quand l'intercalaire est vide. */
 const EMPTY: Record<Tab, { title: string; hint: string }> = {
   fuel: { title: 'Aucun plein', hint: 'Ajoutez vos pleins pour suivre la consommation et le budget carburant.' },
   maintenance: { title: 'Aucun entretien', hint: "Vidange, filtres, freins… gardez l'historique complet." },
   repairs: { title: 'Aucune panne', hint: 'Notez pannes, diagnostics, pièces changées et coûts.' },
 };
 
-const Gap = () => <View style={{ height: Spacing.lg }} />;
+/** Formulaire de saisie de chaque type d'élément. */
+const FORM_PATH: Record<Tab, '/fuel-form' | '/maintenance-form' | '/repair-form'> = {
+  fuel: '/fuel-form',
+  maintenance: '/maintenance-form',
+  repairs: '/repair-form',
+};
 
 /** Opérations dont on affiche toujours le dernier remplacement. */
 const TRACKED_OPS = ['vidange', 'filtre_huile', 'filtre_air', 'filtre_habitacle', 'filtre_gazole', 'filtre_essence'];
 
+/** Élément de l'historique, étiqueté par son type pour choisir la bonne ligne. */
+type ListEntry =
+  | (FuelEntry & { kind: 'fuel' })
+  | (MaintenanceEntry & { kind: 'maintenance' })
+  | (RepairWithTotal & { kind: 'repairs' });
+
+/** Espace vertical entre deux fiches de l'historique. */
+const Gap = () => <View style={{ height: Spacing.lg }} />;
+
+/** Écran de la fiche d'un véhicule (route `/vehicle/[id]`). */
 export default function VehicleDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const vehicleId = Number(id);
@@ -66,6 +84,7 @@ export default function VehicleDetailScreen() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('fuel');
 
+  // Rechargé à chaque retour sur l'écran (après un ajout ou une correction).
   const { data, error } = useFocusData(
     useCallback(async () => {
       const [vehicle, fuel, maintenance, repairs, lastMileage, lastOps] = await Promise.all([
@@ -85,6 +104,7 @@ export default function VehicleDetailScreen() {
   const { vehicle: v, fuel, maintenance, repairs, lastMileage, lastOps } = data;
   if (!v) return <EmptyState title="Véhicule introuvable" />;
 
+  // --- Relevé ---
   const unit = quantityUnit(v.fuel_type);
   const consumption = computeConsumption(fuel, new Set(detectGaps(fuel).map((g) => g.entryId)));
   const consumptionById = new Map(consumption.segments.map((s) => [s.entryId, s.consumption]));
@@ -108,10 +128,12 @@ export default function VehicleDetailScreen() {
       : tab === 'maintenance'
         ? maintenance.map((e) => ({ ...e, kind: 'maintenance' as const }))
         : repairs.map((r) => ({ ...r, kind: 'repairs' as const }));
+  const counts: Record<Tab, number> = { fuel: fuel.length, maintenance: maintenance.length, repairs: repairs.length };
 
+  /** Ouvre le formulaire du type donné : en création, ou en correction si `entryId` est fourni. */
   const openForm = (kind: Tab, entryId?: number) => {
-    const pathname = kind === 'fuel' ? '/fuel-form' : kind === 'maintenance' ? '/maintenance-form' : '/repair-form';
-    router.push({ pathname, params: entryId ? { vehicleId: String(vehicleId), id: String(entryId) } : { vehicleId: String(vehicleId) } });
+    const params = entryId ? { vehicleId: String(vehicleId), id: String(entryId) } : { vehicleId: String(vehicleId) };
+    router.push({ pathname: FORM_PATH[kind], params });
   };
 
   return (
@@ -120,9 +142,7 @@ export default function VehicleDetailScreen() {
         options={{
           title: v.name,
           headerRight: () => (
-            <Pressable
-              hitSlop={10}
-              onPress={() => router.push({ pathname: '/vehicle-form', params: { id: String(vehicleId) } })}>
+            <Pressable hitSlop={10} onPress={() => router.push({ pathname: '/vehicle-form', params: { id: String(vehicleId) } })}>
               <T style={{ fontFamily: Fonts.typewriter, fontSize: 14, color: c.ink, letterSpacing: 1 }}>MODIFIER</T>
             </Pressable>
           ),
@@ -183,7 +203,7 @@ export default function VehicleDetailScreen() {
               />
             </Row>
 
-            {/* Alertes */}
+            {/* Échéances et réparations en cours */}
             {dueAlerts.length > 0 || openRepairs > 0 ? (
               <Card style={{ transform: [{ rotate: '0.6deg' }] }}>
                 <T style={{ fontFamily: Fonts.typewriter, fontSize: 13, color: c.danger, letterSpacing: 1 }}>À NE PAS OUBLIER</T>
@@ -193,13 +213,11 @@ export default function VehicleDetailScreen() {
                     {a.label}
                   </T>
                 ))}
-                {openRepairs > 0 ? (
-                  <T style={{ color: c.warning }}>🔧 {openRepairs} réparation(s) en cours</T>
-                ) : null}
+                {openRepairs > 0 ? <T style={{ color: c.warning }}>🔧 {openRepairs} réparation(s) en cours</T> : null}
               </Card>
             ) : null}
 
-            {/* Statistiques */}
+            {/* Relevé des coûts */}
             <Card>
               <T style={{ fontFamily: Fonts.title, fontSize: 21 }}>Relevé</T>
               <InfoLine
@@ -232,28 +250,7 @@ export default function VehicleDetailScreen() {
               </Card>
             ) : null}
 
-            {/* Onglets */}
-            <View style={styles.segment}>
-              {TABS.map((t, i) => {
-                const on = t.value === tab;
-                const count = t.value === 'fuel' ? fuel.length : t.value === 'maintenance' ? maintenance.length : repairs.length;
-                return (
-                  <Pressable
-                    key={t.value}
-                    onPress={() => setTab(t.value)}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: on }}
-                    style={[
-                      styles.segmentItem,
-                      { backgroundColor: Paper.tabs[i], marginTop: on ? 0 : 6, opacity: on ? 1 : 0.75 },
-                    ]}>
-                    <T style={{ fontFamily: on ? Fonts.handBold : Fonts.hand, fontSize: 16, color: c.text }}>
-                      {t.label} ({count})
-                    </T>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <TabDividers tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: counts[t.value] }))} value={tab} onChange={setTab} />
           </View>
         }
         ListEmptyComponent={<EmptyState title={EMPTY[tab].title} hint={EMPTY[tab].hint} />}
@@ -280,140 +277,3 @@ export default function VehicleDetailScreen() {
     </PaperPage>
   );
 }
-
-// ---------- Échéances ----------
-
-function computeDueAlerts(entries: MaintenanceEntry[], lastMileage: number | null) {
-  const alerts: { label: string; overdue: boolean }[] = [];
-  const today = new Date();
-  const seen = new Set<string>();
-  // Seule l'échéance la plus récente de chaque combinaison d'opérations compte.
-  for (const e of entries) {
-    const key = e.operations;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const ops = (JSON.parse(e.operations) as string[]).map(operationLabel).join(', ');
-    if (e.next_due_mileage != null && lastMileage != null) {
-      const remaining = e.next_due_mileage - lastMileage;
-      if (remaining <= 1000) {
-        alerts.push({
-          label: `${ops} à ${formatKm(e.next_due_mileage)}${remaining > 0 ? ` (dans ${formatKm(remaining)})` : ''}`,
-          overdue: remaining <= 0,
-        });
-        continue;
-      }
-    }
-    if (e.next_due_date) {
-      const days = Math.round((fromIsoDate(e.next_due_date).getTime() - today.getTime()) / 86_400_000);
-      if (days <= 30) {
-        alerts.push({ label: `${ops} le ${formatDate(e.next_due_date)}`, overdue: days < 0 });
-      }
-    }
-  }
-  return alerts;
-}
-
-// ---------- Lignes ----------
-
-/** Entrée de registre : une fiche cliquable. */
-function ListItem({ onPress, children }: { onPress: () => void; children: React.ReactNode }) {
-  return (
-    <Pressable onPress={onPress} accessibilityHint="Ouvre la saisie pour la corriger" style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-      <Card>
-        {children}
-        <T style={{ fontFamily: Fonts.typewriter, fontSize: 11, color: Paper.textSecondary, alignSelf: 'flex-end', letterSpacing: 1 }}>
-          ✎ MODIFIER
-        </T>
-      </Card>
-    </Pressable>
-  );
-}
-
-function FuelRow({ e, consumption, onPress }: { e: FuelEntry; consumption?: number; onPress: () => void }) {
-  const unit = quantityUnit(e.fuel_type);
-  return (
-    <ListItem onPress={onPress}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="small" style={{ fontSize: 13, color: Paper.text }}>{formatDate(e.date)}</T>
-        <T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{formatEuro(e.total_price)}</T>
-      </Row>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="ink">
-          {formatNumber(e.quantity)} {unit} {fuelLabel(e.fuel_type)} · {formatNumber(e.unit_price, 3)} €/{unit}
-        </T>
-        {e.full_tank ? null : <StampBadge text="Partiel" color={Paper.warning} rotate={3} />}
-      </Row>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="muted" numberOfLines={1} style={{ flex: 1 }}>
-          {formatKm(e.mileage)}
-          {e.station_name || e.address ? ` · ${e.station_name ?? e.address}` : ''}
-        </T>
-        {consumption != null ? (
-          <T variant="ink" style={{ fontWeight: '700' }}>
-            {formatNumber(consumption, 1)} {unit}/100
-          </T>
-        ) : null}
-      </Row>
-    </ListItem>
-  );
-}
-
-function MaintenanceRow({ e, onPress }: { e: MaintenanceEntry; onPress: () => void }) {
-  const ops = (JSON.parse(e.operations) as string[]).map(operationLabel);
-  return (
-    <ListItem onPress={onPress}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="small" style={{ fontSize: 13, color: Paper.text }}>
-          {formatDate(e.date)} · {formatKm(e.mileage)}
-        </T>
-        <T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{formatEuro(e.cost)}</T>
-      </Row>
-      {ops.map((op) => (
-        <T key={op} variant="ink">✓ {op}</T>
-      ))}
-      <T variant="muted">
-        {e.garage ? e.garage : ''}
-        {e.next_due_mileage ? `${e.garage ? ' · ' : ''}prochain à ${formatKm(e.next_due_mileage)}` : ''}
-        {e.next_due_date ? ` · avant le ${formatDate(e.next_due_date)}` : ''}
-      </T>
-    </ListItem>
-  );
-}
-
-function RepairRow({ r, onPress }: { r: RepairWithTotal; onPress: () => void }) {
-  const total = (r.labor_cost ?? 0) + r.parts_total;
-  return (
-    <ListItem onPress={onPress}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="small" style={{ fontSize: 13, color: Paper.text }}>
-          {formatDate(r.date)} · {formatKm(r.mileage)}
-        </T>
-        <StampBadge
-          text={r.status === 'repare' ? 'Réparé' : 'En cours'}
-          color={r.status === 'repare' ? Paper.success : Paper.danger}
-          rotate={r.status === 'repare' ? -4 : 3}
-        />
-      </Row>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="subtitle" style={{ flex: 1 }} numberOfLines={1}>{r.title}</T>
-        <T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{formatEuro(total)}</T>
-      </Row>
-      {r.diagnosis ? <T variant="ink" numberOfLines={2}>{r.diagnosis}</T> : null}
-      {r.garage ? <T variant="muted">{r.garage}</T> : null}
-    </ListItem>
-  );
-}
-
-const styles = StyleSheet.create({
-  segment: { flexDirection: 'row', gap: 4, marginTop: Spacing.sm, alignItems: 'flex-end' },
-  segmentItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
-    borderBottomLeftRadius: Radius,
-    borderBottomRightRadius: Radius,
-    elevation: 1,
-  },
-});

@@ -1,15 +1,20 @@
+/**
+ * Photo du véhicule : prise de vue ou choix dans la galerie, conservation et suppression.
+ */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
 
 import { copyFile } from './files';
 
+/** Dossier privé de l'application où sont conservées les photos. */
 const photosDir = () => new Directory(Paths.document, 'photos');
 
 /**
  * Propose appareil photo ou galerie, puis copie l'image dans le stockage privé
  * de l'app (le fichier renvoyé par le sélecteur est temporaire).
- * Renvoie l'URI persistante, ou null si annulé.
+ *
+ * @returns L'URI persistante de la photo, ou `null` si l'utilisateur annule.
  */
 export function pickVehiclePhoto(): Promise<string | null> {
   return new Promise((resolve) => {
@@ -21,6 +26,12 @@ export function pickVehiclePhoto(): Promise<string | null> {
   });
 }
 
+/**
+ * Ouvre l'appareil photo ou la galerie (recadrage 4:3, qualité 70 %), puis copie l'image
+ * choisie dans le dossier des photos.
+ *
+ * @returns L'URI de la copie, ou `null` si annulé ou permission refusée.
+ */
 async function launch(source: 'camera' | 'library'): Promise<string | null> {
   const options: ImagePicker.ImagePickerOptions = {
     mediaTypes: ['images'],

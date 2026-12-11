@@ -1,3 +1,11 @@
+/**
+ * Graphique mensuel en SVG : barres (empilées si plusieurs séries) ou courbes, sur un seul axe.
+ *
+ * Règles de lecture : graduations rondes, grille discrète, barres fines arrondies en haut,
+ * 2 px de séparation entre segments empilés, courbes interrompues les mois sans donnée.
+ * Toucher un mois affiche sa valeur au-dessus du graphique ; au-delà de la largeur de
+ * l'écran, le graphique défile horizontalement et s'ouvre sur les mois les plus récents.
+ */
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
@@ -7,19 +15,33 @@ import { Fonts, Paper } from '@/constants/theme';
 /** Encres des séries (validées : contraste ≥ 3:1 sur le papier, distinctes pour les daltoniens). */
 export const SERIES_COLORS = ['#2F5EA3', '#B0681A'] as const;
 
+/** Mois abrégés, pour l'axe horizontal. */
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+/** Mois en toutes lettres, pour la lecture d'une valeur. */
 const MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
+/**
+ * Mois lisible.
+ *
+ * @example monthLabel('2026-05') → « mai 2026 »
+ */
 export function monthLabel(m: string): string {
   const [y, mo] = m.split('-').map(Number);
   return `${MONTHS_LONG[mo - 1]} ${y}`;
 }
 
+/** Largeur de la colonne des graduations verticales. */
 const AXIS_W = 46;
+/** Hauteur réservée aux libellés des mois. */
 const X_AXIS_H = 30;
+/** Séparation entre deux segments empilés. */
 const GAP = 2;
 
-/** Graduations « rondes » (1, 2, 2,5, 5 × 10ⁿ). */
+/**
+ * Graduations « rondes » (pas de 1, 2, 2,5 ou 5 × 10ⁿ) couvrant l'intervalle demandé.
+ *
+ * @param count Nombre approximatif d'intervalles souhaité.
+ */
 function niceTicks(min: number, max: number, count = 4): number[] {
   if (max === min) max = min + 1;
   const raw = (max - min) / count;
@@ -45,11 +67,21 @@ function topRoundedRect(x: number, y: number, w: number, h: number, r: number): 
   return `M${x},${y + h} L${x},${y + rr} Q${x},${y} ${x + rr},${y} L${x + w - rr},${y} Q${x + w},${y} ${x + w},${y + rr} L${x + w},${y + h} Z`;
 }
 
+/** Série affichée : son nom (légende, lecture) et sa couleur. */
 export interface ChartSeries {
   name: string;
   color: string;
 }
 
+/**
+ * Graphique d'une ou plusieurs séries mensuelles.
+ *
+ * @param months    Mois en abscisse (« aaaa-mm »), consécutifs.
+ * @param values    `values[série][mois]` ; `null` = pas de donnée ce mois-là.
+ * @param kind      `bar` (barres, empilées si plusieurs séries) ou `line` (courbes).
+ * @param format    Mise en forme d'une valeur pour la lecture (« 118 € »).
+ * @param zeroBased Axe partant de zéro (par défaut pour les barres ; les courbes zooment sur leurs valeurs).
+ */
 export function TimeChart({
   months,
   values,
@@ -113,6 +145,7 @@ export function TimeChart({
   const labelEvery = Math.max(1, Math.ceil(46 / (step || 1)));
   const active = selected ?? lastWithData(values, n);
 
+  /** Dessine les barres ; la série du haut de chaque pile reçoit les coins arrondis. */
   const bars = () => {
     const bw = Math.max(4, Math.min(28, step * 0.66));
     const out: React.ReactNode[] = [];
@@ -141,6 +174,7 @@ export function TimeChart({
     return out;
   };
 
+  /** Dessine une courbe par série, avec des points si les mois sont peu nombreux. */
   const lines = () =>
     values.map((sv, si) => {
       let d = '';
@@ -258,6 +292,7 @@ export function TimeChart({
   );
 }
 
+/** Index du dernier mois ayant une valeur non nulle (sélection par défaut). */
 function lastWithData(values: (number | null)[][], n: number): number | null {
   for (let i = n - 1; i >= 0; i--) if (values.some((sv) => sv[i] != null && sv[i] !== 0)) return i;
   return n > 0 ? n - 1 : null;

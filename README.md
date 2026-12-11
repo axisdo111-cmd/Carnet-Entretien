@@ -111,22 +111,50 @@ Profils (`eas.json`) : `development` et `preview` produisent un APK, `production
 
 ## Structure du projet
 
+Un dossier par rôle, un fichier par thème. Chaque fichier commence par un commentaire qui dit
+à quoi il sert, et chaque fonction ou composant est documenté (rôle, paramètres, valeur renvoyée).
+
 ```
 src/
-├── app/                 écrans (Expo Router)
-│   ├── index.tsx          liste des véhicules
-│   ├── vehicle/[id].tsx   fiche véhicule
-│   ├── fuel-list.tsx      registre des achats de carburant
-│   ├── fuel-form.tsx      saisie / correction d'un plein
-│   ├── maintenance-form.tsx, repair-form.tsx, vehicle-form.tsx
-│   ├── analysis.tsx       analyse, graphiques et export
-│   └── import.tsx         import CSV
-├── components/          interface « carnet papier » (ui.tsx) et graphiques SVG (charts.tsx)
-├── db/                  schéma SQLite (migrations) et requêtes
-├── hooks/
-└── lib/                 calculs (consommation, analyse, CO₂), import/export CSV, formats, localisation, photos
-assets/                  icônes, écran de démarrage, textures papier
-scripts/generate-icons.py  génère icône et écran de démarrage depuis un logo carré
+├── app/                      écrans (Expo Router : un fichier = une route)
+│   ├── _layout.tsx             polices, thème, base de données, pile d'écrans
+│   ├── index.tsx               accueil : liste des véhicules
+│   ├── vehicle/[id].tsx        fiche véhicule
+│   ├── vehicle-form.tsx        création / modification d'un véhicule
+│   ├── fuel-list.tsx           registre des achats de carburant
+│   ├── fuel-form.tsx           saisie / correction d'un plein
+│   ├── maintenance-form.tsx    saisie / correction d'un entretien
+│   ├── repair-form.tsx         saisie / correction d'une panne
+│   ├── analysis.tsx            analyse, graphiques et export
+│   └── import.tsx              import d'un historique CSV
+├── components/
+│   ├── ui/                     bibliothèque « carnet papier »
+│   │   ├── paper.tsx             page, fiche, écran de formulaire, chargement
+│   │   ├── text.tsx              textes, titres, lignes de registre, états vides
+│   │   ├── buttons.tsx           tampons encreurs (texte, pictogramme, ajout flottant)
+│   │   ├── fields.tsx            champs de saisie, date, options
+│   │   ├── decor.tsx             tampons, photo scotchée
+│   │   └── icons.tsx             pictogrammes SVG
+│   ├── vehicle/                accueil et fiche véhicule (carte, lignes d'historique, intercalaires)
+│   ├── fuel/                   formulaire de plein (rappel, complet/partiel, station, récapitulatif)
+│   └── analysis/               bilan, comparaison, graphique mensuel, liste des mois
+├── db/                       base SQLite locale
+│   ├── schema.ts               tables et migrations versionnées
+│   ├── core.ts                 écriture générique
+│   ├── vehicles.ts · fuel.ts · maintenance.ts · repairs.ts   une table par fichier
+│   ├── import.ts · analysis.ts                               import CSV, données d'analyse
+│   └── index.ts                point d'entrée (`@/db`)
+├── hooks/                    rechargement des données à l'affichage d'un écran
+├── lib/                      logique sans interface (testable avec Node)
+│   ├── types.ts · constants.ts · format.ts
+│   ├── stats.ts                consommation plein à plein, trous d'historique
+│   ├── due-alerts.ts           échéances d'entretien
+│   ├── analytics.ts            agrégats mensuels, bilan, CO₂, exports CSV
+│   ├── csv-import.ts           lecture des fichiers CSV
+│   └── geo.ts · location.ts · photo.ts · files.ts · share.ts
+└── constants/theme.ts        couleurs, polices, espacements
+assets/                       icônes, écran de démarrage, textures papier
+scripts/generate-icons.py     génère icône et écran de démarrage depuis un logo carré
 ```
 
 ## Personnalisation

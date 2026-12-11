@@ -5,23 +5,29 @@
  * Module sans dépendance à React Native : testable directement avec Node.
  */
 
+/** Une ligne de dépense lue dans le fichier. */
 export interface ParsedRow {
   /** numéro de ligne dans le fichier (1 = en-tête) */
   line: number;
+  /** Nom du véhicule tel qu'écrit dans le fichier. */
   vehicle: string;
+  /** `fuel` : plein de carburant ; `other` : toute autre dépense. */
   kind: 'fuel' | 'other';
   /** libellé de rubrique d'origine (« Carburant », « Entretien »…) */
   category: string;
+  /** Date ISO « aaaa-mm-jj ». */
   date: string;
   mileage: number;
   quantity: number | null;
   unitPrice: number | null;
   total: number | null;
+  /** `false` si la colonne « Plein partiel » vaut oui. */
   fullTank: boolean;
   station: string | null;
   comment: string | null;
 }
 
+/** Résultat de la lecture d'un fichier : lignes valides, erreurs par ligne, colonnes reconnues. */
 export interface ParseResult {
   rows: ParsedRow[];
   errors: { line: number; message: string }[];
@@ -29,6 +35,7 @@ export interface ParseResult {
   columns: string[];
 }
 
+/** Résumé d'un véhicule du fichier, affiché dans l'aperçu avant import. */
 export interface VehicleGroup {
   name: string;
   fuelCount: number;
@@ -39,6 +46,7 @@ export interface VehicleGroup {
   maxMileage: number;
 }
 
+/** Champs reconnus dans l'en-tête du fichier. */
 type Field =
   | 'date'
   | 'vehicle'
@@ -52,6 +60,7 @@ type Field =
   | 'station'
   | 'comment';
 
+/** Noms de colonne acceptés pour chaque champ (déjà normalisés : minuscules, sans accents ni unité). */
 const ALIASES: Record<Field, string[]> = {
   date: ['date', 'jour'],
   vehicle: ['vehicule', 'voiture', 'vehicle', 'immatriculation'],
@@ -66,8 +75,15 @@ const ALIASES: Record<Field, string[]> = {
   comment: ['commentaire', 'commentaires', 'notes', 'note', 'remarque'],
 };
 
+/** Rubriques considérées comme un plein de carburant. */
 const FUEL_CATEGORIES = ['carburant', 'plein', 'essence', 'gazole', 'gasoil', 'diesel', 'recharge', 'gpl', 'e85'];
 
+/**
+ * Normalise un libellé pour comparer des noms de colonne ou des valeurs :
+ * sans accents, sans texte entre parenthèses, en minuscules, espaces réduits.
+ *
+ * @example normalize('Volume (L)') → « volume »
+ */
 export function normalize(s: string): string {
   return s
     .normalize('NFD')
@@ -117,6 +133,7 @@ export function splitCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim() !== ''));
 }
 
+/** Lit un nombre d'une cellule (« 1 234,56 € », « 45,2 L ») ; `null` si vide ou illisible. */
 function num(s: string | undefined): number | null {
   if (s == null) return null;
   const cleaned = s.replace(/[\s €]/g, '').replace(/[Ll]$/, '').replace(',', '.');
@@ -138,15 +155,25 @@ export function parseDate(s: string): string | null {
   return null;
 }
 
+/** Assemble une date ISO, ou `null` si le mois ou le jour sont hors limites. */
 function iso(y: number, mo: number, d: number): string | null {
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+/** Interprète une cellule « oui / non » (oui, yes, x, 1, vrai…). */
 function yes(s: string | undefined): boolean {
   return ['oui', 'yes', 'o', 'y', 'x', '1', 'vrai', 'true'].includes(normalize(s ?? ''));
 }
 
+/**
+ * Lit le contenu d'un fichier CSV d'historique.
+ *
+ * - séparateur détecté automatiquement (« ; », tabulation ou « , ») ;
+ * - colonnes reconnues par leur nom (voir `ALIASES`), dans n'importe quel ordre ;
+ * - si l'un des trois montants (dépense, prix, volume) manque, il est déduit des deux autres ;
+ * - une ligne illisible est signalée dans `errors` sans bloquer les autres.
+ */
 export function parseCsv(text: string): ParseResult {
   const table = splitCsv(text);
   const errors: ParseResult['errors'] = [];
@@ -212,6 +239,7 @@ export function parseCsv(text: string): ParseResult {
   return { rows, errors, columns };
 }
 
+/** Regroupe les lignes par véhicule : nombres de pleins et de dépenses, dates et kilométrages extrêmes. */
 export function groupByVehicle(rows: ParsedRow[]): VehicleGroup[] {
   const map = new Map<string, VehicleGroup>();
   for (const r of rows) {

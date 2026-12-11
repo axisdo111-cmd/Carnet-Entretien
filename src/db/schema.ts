@@ -1,5 +1,12 @@
+/**
+ * Schéma de la base SQLite locale et migrations versionnées.
+ *
+ * Tables : vehicles, fuel_entries, maintenance_entries, repairs, repair_parts.
+ * Les tables d'historique référencent leur véhicule avec ON DELETE CASCADE.
+ */
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+/** Nom du fichier de base sur le téléphone. */
 export const DATABASE_NAME = 'vehicules.db';
 
 /**
@@ -86,6 +93,12 @@ const MIGRATIONS: string[] = [
   `,
 ];
 
+/**
+ * Met la base au niveau du code : applique, dans l'ordre et chacune dans sa transaction,
+ * les migrations dont le numéro dépasse `PRAGMA user_version`.
+ * Active aussi le journal WAL (écritures plus rapides) et les clés étrangères.
+ * Appelée une fois au démarrage par `SQLiteProvider`.
+ */
 export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');

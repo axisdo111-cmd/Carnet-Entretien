@@ -1,13 +1,22 @@
+/**
+ * Chargement de données lié à l'affichage d'un écran.
+ */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 /**
- * Charge des données à chaque affichage de l'écran (retour depuis un formulaire inclus).
- * `loader` doit être stable (useCallback) ; renvoie aussi `reload` pour forcer un rafraîchissement.
+ * Charge des données à chaque affichage de l'écran, y compris au retour depuis un formulaire :
+ * la liste reflète donc toujours le dernier ajout ou la dernière correction.
+ *
+ * @param loader Fonction de lecture ; elle doit être stable (`useCallback`), sinon le
+ *               chargement se répète à chaque rendu.
+ * @returns `data` (null tant que rien n'est chargé), `error` en cas d'échec, et `reload`
+ *          pour forcer une relecture.
  */
 export function useFocusData<T>(loader: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  /** Évite de modifier l'état d'un écran quitté avant la fin de la lecture. */
   const alive = useRef(true);
 
   const reload = useCallback(async () => {

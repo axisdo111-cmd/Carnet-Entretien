@@ -31,6 +31,7 @@ export const Paper = {
   tabs: ['#D7B46A', '#AEB57C', '#CC9278'] as const,
 } as const;
 
+/** Type de la palette (toutes les couleurs du carnet). */
 export type Palette = typeof Paper;
 
 /** Le carnet garde son apparence papier, quel que soit le mode clair/sombre du téléphone. */
@@ -38,6 +39,7 @@ export function useTheme(): Palette {
   return Paper;
 }
 
+/** Polices chargées au démarrage (`app/_layout.tsx`), par rôle. */
 export const Fonts = {
   /** titres imprimés à l'ancienne */
   title: 'IMFellEnglish_400Regular',
@@ -50,6 +52,7 @@ export const Fonts = {
   handLight: 'Kalam_300Light',
 } as const;
 
+/** Espacements standard, en points. */
 export const Spacing = {
   xs: 4,
   sm: 8,

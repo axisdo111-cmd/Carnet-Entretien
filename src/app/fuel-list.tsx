@@ -1,3 +1,7 @@
+/**
+ * Écran « registre carburant » (route `/fuel-list`, paramètre `vehicleId`) : un achat par ligne
+ * — date, montant payé, prix à la pompe, consommation — à toucher pour corriger.
+ */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback } from 'react';
@@ -6,14 +10,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState, Fab, Loading, PaperPage } from '@/components/ui';
 import { Fonts, MarginInset, Paper, Spacing } from '@/constants/theme';
-import { getVehicle, listFuel } from '@/db/repo';
+import { getVehicle, listFuel } from '@/db';
 import { useFocusData } from '@/hooks/use-focus-data';
 import { quantityUnit } from '@/lib/constants';
 import { formatDate, formatEuro, formatNumber } from '@/lib/format';
 import { computeConsumption, detectGaps } from '@/lib/stats';
 import type { FuelEntry } from '@/lib/types';
 
-/** Registre des achats de carburant : une ligne par plein. */
+/** Registre des achats de carburant d'un véhicule, du plus récent au plus ancien. */
 export default function FuelListScreen() {
   const { vehicleId } = useLocalSearchParams<{ vehicleId: string }>();
   const id = Number(vehicleId);
@@ -36,6 +40,7 @@ export default function FuelListScreen() {
   const conso = computeConsumption(fuel, new Set(detectGaps(fuel).map((g) => g.entryId)));
   const consoById = new Map(conso.segments.map((s) => [s.entryId, s.consumption]));
   const total = fuel.reduce((s, e) => s + e.total_price, 0);
+  /** Ouvre le formulaire d'ajout d'un plein. */
   const add = () => router.push({ pathname: '/fuel-form', params: { vehicleId: String(id) } });
 
   return (

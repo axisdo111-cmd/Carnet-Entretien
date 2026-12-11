@@ -1,54 +1,54 @@
+/**
+ * Écran de saisie ou de correction d'un plein (route `/fuel-form`, en modale).
+ *
+ * Paramètres : `vehicleId` (obligatoire) et `id` (présent en correction).
+ *
+ * Déroulé :
+ * 1. rappel du dernier plein, puis date, kilométrage, montant total, volume, complet / partiel ;
+ * 2. la station est localisée automatiquement pour un nouveau plein ;
+ * 3. après « Valider », un récapitulatif affiche la distance parcourue, le prix au litre et
+ *    la consommation ; « Corriger cette saisie » rouvre le plein en correction.
+ */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 
-import {
-  Button,
-  Card,
-  ChipSelect,
-  DateField,
-  Field,
-  FormScreen,
-  Loading,
-  InfoLine,
-  Row,
-  SectionTitle,
-  T,
-} from '@/components/ui';
-import { Fonts, Spacing, useTheme } from '@/constants/theme';
-import { deleteFuel, findNearbyStation, getFuel, getLastMileage, getVehicle, listFuel, saveFuel } from '@/db/repo';
+import { FillSummaryCard, type FillSummary } from '@/components/fuel/fill-summary';
+import { FullTankToggle } from '@/components/fuel/full-tank-toggle';
+import { LastFillReminder } from '@/components/fuel/last-fill-reminder';
+import { StationLocation } from '@/components/fuel/station-location';
+import { Button, ChipSelect, DateField, Field, FormScreen, Loading, Row, SectionTitle, T } from '@/components/ui';
+import { deleteFuel, findNearbyStation, getFuel, getLastMileage, getVehicle, listFuel, saveFuel } from '@/db';
 import { defaultFuelFor, FUEL_TYPES, fuelChoicesFor, fuelLabel, quantityUnit } from '@/lib/constants';
-import { formatDate, formatEuro, formatKm, formatNumber, numberToInput, parseNumber, round, todayIso } from '@/lib/format';
-import { addressOf, locateNow, mapsUrl } from '@/lib/location';
-import { computeConsumption, detectGaps } from '@/lib/stats';
+import { formatKm, formatNumber, numberToInput, parseNumber, round, todayIso } from '@/lib/format';
+import { addressOf, locateNow, type GeoPosition } from '@/lib/location';
+import { computeConsumption, detectGaps, previousFill } from '@/lib/stats';
 import type { FuelEntry, FuelType, Vehicle } from '@/lib/types';
 
-/** Récapitulatif affiché après la validation. */
-interface SavedSummary {
-  distance: number | null;
-  unitPrice: number;
-  total: number;
-  quantity: number;
-  consumption: number | null;
-  fullTank: boolean;
-}
+/** Tolérance avant de signaler un volume supérieur au réservoir (+5 %). */
+const TANK_TOLERANCE = 1.05;
 
+/** Écran de saisie d'un plein. */
 export default function FuelFormScreen() {
   const params = useLocalSearchParams<{ vehicleId: string; id?: string }>();
   const vehicleId = Number(params.vehicleId);
   const editId = params.id ? Number(params.id) : undefined;
   const db = useSQLiteContext();
-  const c = useTheme();
 
+  // --- Contexte chargé depuis la base ---
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [lastMileage, setLastMileage] = useState<number | null>(null);
   const [history, setHistory] = useState<FuelEntry[]>([]);
-  const [saved, setSaved] = useState<SavedSummary | null>(null);
-  const savedIdRef = useRef<number | null>(null);
+
+  // --- État de l'envoi ---
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [summary, setSummary] = useState<FillSummary | null>(null);
+  /** Identifiant du plein qui vient d'être créé, pour pouvoir le corriger aussitôt. */
+  const savedIdRef = useRef<number | null>(null);
 
+  // --- Champs du formulaire (saisis comme texte, convertis à l'enregistrement) ---
   const [date, setDate] = useState<string | null>(todayIso());
   const [mileage, setMileage] = useState('');
   const [fuelType, setFuelType] = useState<FuelType>('gazole');
@@ -56,12 +56,19 @@ export default function FuelFormScreen() {
   const [total, setTotal] = useState('');
   const [fullTank, setFullTank] = useState(true);
   const [stationName, setStationName] = useState('');
-  const [address, setAddress] = useState<string | null>(null);
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locError, setLocError] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
 
+  // --- Localisation de la station ---
+  const [coords, setCoords] = useState<GeoPosition | null>(null);
+  const [address, setAddress] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
+
+  /**
+   * Relève la position, puis cherche l'adresse (plus lente, réseau).
+   *
+   * @param prefillStation Propose le nom d'une station connue à proximité si le champ est vide.
+   */
   const locate = useCallback(
     async (prefillStation: boolean) => {
       setLocating(true);
@@ -84,6 +91,7 @@ export default function FuelFormScreen() {
     [db],
   );
 
+  // Chargement initial : véhicule, historique, et soit le plein à corriger, soit une localisation.
   useEffect(() => {
     (async () => {
       const [v, fuel] = await Promise.all([getVehicle(db, vehicleId), listFuel(db, vehicleId)]);
@@ -113,18 +121,15 @@ export default function FuelFormScreen() {
 
   if (!vehicle) return <Loading />;
 
-  const unitLabel = quantityUnit(fuelType);
+  // --- Valeurs dérivées ---
+  const unit = quantityUnit(fuelType);
   const q = parseNumber(quantity);
   const t = parseNumber(total);
   const m = parseNumber(mileage);
-
-  // Plein précédent (par kilométrage), hors celui qu'on modifie : sert au rappel et à la distance parcourue.
-  const others = history.filter((e) => e.id !== editId);
-  const previous =
-    m != null
-      ? others.filter((e) => e.mileage < m).sort((a, b) => b.mileage - a.mileage)[0]
-      : [...others].sort((a, b) => b.mileage - a.mileage)[0];
-  const reminder = editId ? previous : [...others].sort((a, b) => b.mileage - a.mileage)[0];
+  /** Plein juste avant celui-ci : base de la distance parcourue. */
+  const previous = previousFill(history, m, editId);
+  /** Plein rappelé en tête : le dernier connu (création) ou le précédent (correction). */
+  const reminder = editId ? previous : previousFill(history, null);
 
   const errors = {
     date: !date ? 'Date obligatoire.' : null,
@@ -138,21 +143,23 @@ export default function FuelFormScreen() {
       ? `Inférieur au dernier kilométrage connu (${formatKm(lastMileage)}).`
       : null;
   const capacityWarning =
-    q && vehicle.tank_capacity && q > vehicle.tank_capacity * 1.05
-      ? `Supérieur à la capacité du réservoir (${formatNumber(vehicle.tank_capacity)} ${unitLabel}).`
+    q && vehicle.tank_capacity && q > vehicle.tank_capacity * TANK_TOLERANCE
+      ? `Supérieur à la capacité du réservoir (${formatNumber(vehicle.tank_capacity)} ${unit}).`
       : null;
 
+  // Carburants proposés : ceux du type de véhicule, plus celui du plein s'il diffère.
   const choices = fuelChoicesFor(vehicle.fuel_type);
   if (!choices.includes(fuelType)) choices.push(fuelType);
   const fuelOptions = FUEL_TYPES.filter((f) => choices.includes(f.value));
 
+  /** Valide, enregistre le plein, puis calcule et affiche le récapitulatif. */
   const onSave = async () => {
     setSubmitted(true);
     if (hasErrors) return;
     setSaving(true);
     try {
       const unitPrice = round(t! / q!, 3);
-      const savedId = await saveFuel(
+      const newId = await saveFuel(
         db,
         {
           vehicle_id: vehicleId,
@@ -171,25 +178,37 @@ export default function FuelFormScreen() {
         },
         editId,
       );
-      const fuel = await listFuel(db, vehicleId);
-      const id = editId ?? savedId;
+      const id = editId ?? newId;
       savedIdRef.current = id;
-      const seg = computeConsumption(fuel, new Set(detectGaps(fuel).map((g) => g.entryId))).segments.find((x) => x.entryId === id);
-      setSaved({
-        distance: previous ? m! - previous.mileage : null,
-        unitPrice,
+
+      // Consommation recalculée sur l'historique à jour (le plein peut clore un segment).
+      const fuel = await listFuel(db, vehicleId);
+      const breaks = new Set(detectGaps(fuel).map((g) => g.entryId));
+      const segment = computeConsumption(fuel, breaks).segments.find((x) => x.entryId === id);
+      setSummary({
+        date: date!,
         total: t!,
         quantity: q!,
-        consumption: seg?.consumption ?? null,
+        unitPrice,
+        distance: previous ? m! - previous.mileage : null,
+        consumption: segment?.consumption ?? null,
         fullTank,
       });
-      setSaving(false);
     } catch (e) {
       Alert.alert('Erreur', String(e));
+    } finally {
       setSaving(false);
     }
   };
 
+  /** Repasse en correction sur le plein qui vient d'être enregistré. */
+  const onCorrect = () => {
+    setSummary(null);
+    setSubmitted(false);
+    if (!editId && savedIdRef.current) router.setParams({ id: String(savedIdRef.current) });
+  };
+
+  /** Demande confirmation puis supprime le plein en cours de correction. */
   const onDelete = () =>
     Alert.alert('Supprimer ce plein ?', undefined, [
       { text: 'Annuler', style: 'cancel' },
@@ -203,70 +222,25 @@ export default function FuelFormScreen() {
       },
     ]);
 
-  if (saved) {
+  // --- Récapitulatif après validation ---
+  if (summary) {
+    const title = editId ? 'Plein modifié' : 'Plein enregistré';
     return (
       <FormScreen>
-        <Stack.Screen options={{ title: editId ? 'Plein modifié' : 'Plein enregistré' }} />
-        <Card>
-          <T style={{ fontFamily: Fonts.title, fontSize: 22 }}>{editId ? 'Plein modifié' : 'Plein enregistré'}</T>
-          <InfoLine label="Date" value={formatDate(date)} />
-          <InfoLine label="Montant" value={formatEuro(saved.total)} />
-          <InfoLine label="Volume" value={`${formatNumber(saved.quantity, 2)} ${unitLabel}`} />
-          <View style={{ height: 1.5, backgroundColor: c.text, opacity: 0.6, marginTop: 4 }} />
-          <InfoLine
-            label="Distance parcourue"
-            value={<T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{saved.distance != null ? formatKm(saved.distance) : '—'}</T>}
-          />
-          <InfoLine
-            label={`Prix au ${unitLabel === 'L' ? 'litre' : unitLabel}`}
-            value={<T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{`${formatNumber(saved.unitPrice, 3)} €/${unitLabel}`}</T>}
-          />
-          {saved.consumption != null ? (
-            <InfoLine label="Consommation" value={`${formatNumber(saved.consumption, 1)} ${unitLabel}/100 km`} />
-          ) : null}
-          <T variant="muted" style={{ marginTop: Spacing.sm }}>
-            {saved.distance == null
-              ? 'Premier plein noté : la distance sera calculée au prochain.'
-              : !saved.fullTank
-                ? 'Plein partiel : la consommation sera calculée au prochain plein complet.'
-                : saved.consumption == null
-                  ? 'Consommation calculée à partir de deux pleins complets.'
-                  : 'Distance depuis le plein précédent.'}
-          </T>
-        </Card>
+        <Stack.Screen options={{ title }} />
+        <FillSummaryCard summary={summary} unit={unit} title={title} />
         <Button title="Terminer" onPress={() => router.back()} />
-        <Button
-          title="Corriger cette saisie"
-          variant="secondary"
-          onPress={() => {
-            // On repasse en mode modification sur le plein qui vient d'être enregistré.
-            setSaved(null);
-            setSubmitted(false);
-            if (!editId && savedIdRef.current) router.setParams({ id: String(savedIdRef.current) });
-          }}
-        />
+        <Button title="Corriger cette saisie" variant="secondary" onPress={onCorrect} />
       </FormScreen>
     );
   }
 
+  // --- Formulaire ---
   return (
     <FormScreen>
       <Stack.Screen options={{ title: editId ? 'Modifier le plein' : `Plein · ${vehicle.name}` }} />
 
-      {reminder ? (
-        <Card>
-          <T style={{ fontFamily: Fonts.typewriter, fontSize: 12, color: c.textSecondary, letterSpacing: 1 }}>
-            {editId ? 'PLEIN PRÉCÉDENT' : 'RAPPEL · DERNIER PLEIN'}
-          </T>
-          <T variant="ink" style={{ fontSize: 19, fontWeight: '700' }}>
-            {formatKm(reminder.mileage)}
-          </T>
-          <T variant="muted">
-            le {formatDate(reminder.date)} · {formatNumber(reminder.quantity, 2)} {unitLabel} · {formatEuro(reminder.total_price)}
-            {!editId && lastMileage != null && lastMileage > reminder.mileage ? `\nDernier kilométrage connu : ${formatKm(lastMileage)}` : ''}
-          </T>
-        </Card>
-      ) : null}
+      {reminder ? <LastFillReminder fill={reminder} unit={unit} editing={!!editId} lastMileage={lastMileage} /> : null}
 
       <Row style={{ alignItems: 'flex-start' }}>
         <DateField label="Date *" value={date} onChange={setDate} />
@@ -292,42 +266,17 @@ export default function FuelFormScreen() {
           error={submitted ? errors.price : null}
         />
         <Field
-          label={`Volume * (${unitLabel})`}
+          label={`Volume * (${unit})`}
           value={quantity}
           onChangeText={setQuantity}
           keyboardType="decimal-pad"
-          suffix={unitLabel}
+          suffix={unit}
           error={submitted ? errors.quantity : null}
           hint={capacityWarning}
         />
       </Row>
 
-      <View style={styles.toggle} accessibilityRole="radiogroup">
-        {[
-          { v: true, label: 'Plein complet' },
-          { v: false, label: 'Partiel' },
-        ].map((o) => {
-          const on = fullTank === o.v;
-          return (
-            <Pressable
-              key={o.label}
-              onPress={() => setFullTank(o.v)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              style={[
-                styles.toggleItem,
-                on
-                  ? { borderColor: o.v ? c.ink : c.warning, backgroundColor: o.v ? 'rgba(34,64,111,0.08)' : 'rgba(165,101,15,0.10)' }
-                  : { borderColor: c.border, borderStyle: 'dashed' },
-              ]}>
-              <Text style={[styles.toggleText, { color: on ? (o.v ? c.ink : c.warning) : c.textSecondary }]}>
-                {on ? '✓ ' : ''}
-                {o.label.toUpperCase()}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <FullTankToggle value={fullTank} onChange={setFullTank} />
       <T variant="small">Les pleins complets servent au calcul de la consommation.</T>
 
       {fuelOptions.length > 1 ? (
@@ -336,44 +285,18 @@ export default function FuelFormScreen() {
 
       <SectionTitle>Station</SectionTitle>
       <Field label="Nom de la station" value={stationName} onChangeText={setStationName} placeholder="TotalEnergies, Leclerc…" autoCapitalize="words" />
-      <Card>
-        {locating ? (
-          <Row>
-            <ActivityIndicator color={c.primary} />
-            <T variant="muted">Localisation en cours…</T>
-          </Row>
-        ) : coords ? (
-          <>
-            <T variant="ink">{address ?? 'Position relevée'}</T>
-            <T variant="small">
-              {coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}
-            </T>
-          </>
-        ) : (
-          <T variant="muted">{locError ?? 'Position non enregistrée.'}</T>
-        )}
-        <Row>
-          <Button title={coords ? 'Localiser' : 'Me localiser'} variant="secondary" onPress={() => locate(!stationName)} disabled={locating} style={{ flex: 1 }} />
-          {coords ? (
-            <Button
-              title="Carte"
-              variant="secondary"
-              onPress={() => Linking.openURL(mapsUrl(coords.latitude, coords.longitude, stationName))}
-              style={{ flex: 1 }}
-            />
-          ) : null}
-          {coords ? (
-            <Button
-              title="Effacer"
-              variant="danger"
-              onPress={() => {
-                setCoords(null);
-                setAddress(null);
-              }}
-            />
-          ) : null}
-        </Row>
-      </Card>
+      <StationLocation
+        coords={coords}
+        address={address}
+        locating={locating}
+        error={locError}
+        stationName={stationName}
+        onLocate={() => locate(!stationName)}
+        onClear={() => {
+          setCoords(null);
+          setAddress(null);
+        }}
+      />
 
       <Field label="Notes" value={notes} onChangeText={setNotes} multiline autoCapitalize="sentences" />
 
@@ -382,15 +305,3 @@ export default function FuelFormScreen() {
     </FormScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  toggle: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm },
-  toggleItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderWidth: 2,
-    borderRadius: 4,
-  },
-  toggleText: { fontFamily: Fonts.typewriter, fontSize: 14, letterSpacing: 1 },
-});

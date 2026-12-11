@@ -22,44 +22,66 @@ export const CO2_FACTORS: Record<FuelType, number> = {
   electrique: 0.06,
 };
 
+/** Précaution de lecture affichée sous le graphique du CO₂. */
 export const CO2_NOTE =
   'CO₂ à la combustion, facteurs indicatifs (gazole 2,65 kg/L, essence 2,31 kg/L, E10 2,24 kg/L, ' +
   'GPL 1,66 kg/L, E85 1,61 kg/L, électricité 0,06 kg/kWh). Hors production du carburant.';
 
+/** Agrégats d'un mois (une ligne du bilan mensuel). */
 export interface MonthRow {
   /** aaaa-mm */
   month: string;
+  /** Kilomètres parcourus, rattachés au mois du plein qui les clôt. */
   distance: number;
+  /** Carburant acheté. */
   quantity: number;
+  /** Dépense carburant. */
   fuelCost: number;
+  /** Dépenses d'entretien et de réparation. */
   otherCost: number;
+  /** CO₂ émis par le carburant acheté, en kg. */
   co2: number;
   /** L/100 km des pleins complets clôturés ce mois-ci, null si aucun */
   consumption: number | null;
   /** prix moyen payé (€/L), null si aucun plein */
   avgPrice: number | null;
+  /** Nombre de pleins. */
   fills: number;
 }
 
+/**
+ * Bilan d'une sélection (un véhicule ou tous) sur une période.
+ * Les ratios valent `null` quand leur dénominateur est nul.
+ */
 export interface Summary {
+  /** Kilomètres parcourus (hors interruptions d'historique). */
   distance: number;
   quantity: number;
   fuelCost: number;
   otherCost: number;
   totalCost: number;
+  /** CO₂ total, en kg. */
   co2: number;
   fills: number;
+  /** Consommation moyenne plein à plein (L/100 km). */
   consumption: number | null;
+  /** Prix moyen payé, pondéré par les volumes (€/L). */
   avgPrice: number | null;
+  /** Dépense carburant / distance (€/km). */
   fuelCostPerKm: number | null;
+  /** Toutes dépenses / distance (€/km). */
   totalCostPerKm: number | null;
+  /** Distance par litre (ou par kWh). */
   kmPerUnit: number | null;
+  /** Distance par euro de carburant. */
   kmPerEuro: number | null;
+  /** CO₂ par kilomètre, en g/km. */
   co2PerKm: number | null;
   /** interruptions d'historique détectées sur la période (exclues des calculs) */
   gaps: HistoryGap[];
 }
 
+/** Données brutes analysées : véhicules et tout leur historique. */
 export interface AnalysisInput {
   vehicles: Vehicle[];
   fuel: FuelEntry[];
@@ -67,6 +89,7 @@ export interface AnalysisInput {
   repairs: RepairWithTotal[];
 }
 
+/** Mois d'une date ISO : « 2026-05-14 » → « 2026-05 ». */
 export const monthOf = (date: string) => date.slice(0, 7);
 
 /** Mois de départ (aaaa-mm) pour une période de n mois se terminant au mois de `today`. */
@@ -76,12 +99,18 @@ export function periodStart(months: number | null, today = new Date()): string |
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Mois suivant : « 2026-12 » → « 2027-01 ». */
 function nextMonth(m: string): string {
   const [y, mo] = m.split('-').map(Number);
   return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
 }
 
-/** Distance parcourue depuis le plein précédent du même véhicule (null pour le premier). */
+/**
+ * Distance parcourue depuis le plein précédent du même véhicule, pour chaque plein.
+ *
+ * @param breaks Pleins qui suivent une interruption d'historique : leur distance est ignorée.
+ * @returns Table plein → distance (le premier plein de chaque véhicule n'y figure pas).
+ */
 export function distancesById(fuel: FuelEntry[], breaks: Set<number> = new Set()): Map<number, number> {
   const byVehicle = new Map<number, FuelEntry[]>();
   for (const e of fuel) byVehicle.set(e.vehicle_id, [...(byVehicle.get(e.vehicle_id) ?? []), e]);
@@ -99,6 +128,9 @@ export function distancesById(fuel: FuelEntry[], breaks: Set<number> = new Set()
 /**
  * Agrégats par mois. Les distances et consommations sont calculées sur tout l'historique
  * (pour que le premier plein de la période ait sa distance), puis filtrées sur la période.
+ *
+ * @param fromMonth Premier mois inclus (« aaaa-mm »), ou `null` pour tout l'historique.
+ * @returns Un élément par mois, sans trou, du premier mois à aujourd'hui.
  */
 export function monthly(input: AnalysisInput, fromMonth: string | null): MonthRow[] {
   const rows = new Map<string, MonthRow & { segQ: number; segD: number }>();
@@ -163,7 +195,12 @@ export function monthly(input: AnalysisInput, fromMonth: string | null): MonthRo
   return out;
 }
 
-/** Bilan d'une période. La consommation vient des segments plein complet → plein complet. */
+/**
+ * Bilan d'une période : totaux, ratios et CO₂. La consommation vient des segments
+ * plein complet → plein complet ; les interruptions d'historique sont exclues des distances.
+ *
+ * @param fromMonth Premier mois inclus (« aaaa-mm »), ou `null` pour tout l'historique.
+ */
 export function summarize(input: AnalysisInput, fromMonth: string | null): Summary {
   const months = monthly(input, fromMonth);
   const sum = (f: (m: MonthRow) => number) => months.reduce((s, m) => s + f(m), 0);
@@ -210,7 +247,7 @@ export function summarize(input: AnalysisInput, fromMonth: string | null): Summa
   };
 }
 
-/** Restreint les données à un véhicule. */
+/** Restreint les données à un seul véhicule. */
 export function forVehicle(input: AnalysisInput, vehicleId: number): AnalysisInput {
   return {
     vehicles: input.vehicles.filter((v) => v.id === vehicleId),
@@ -222,18 +259,22 @@ export function forVehicle(input: AnalysisInput, vehicleId: number): AnalysisInp
 
 // ---------- Exports CSV (séparateur « ; », virgule décimale, compatible Excel / LibreOffice) ----------
 
+/** Nombre CSV à virgule décimale, arrondi ; vide si absent. */
 const dec = (n: number | null | undefined, digits = 2) =>
   n == null || !Number.isFinite(n) ? '' : String(Math.round(n * 10 ** digits) / 10 ** digits).replace('.', ',');
 
+/** Cellule CSV, entourée de guillemets si elle contient un séparateur, un guillemet ou un saut de ligne. */
 function cell(v: string): string {
   return /[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
+/** Assemble un CSV complet : BOM UTF-8, séparateur « ; », fins de ligne Windows. */
 function toCsv(header: string[], rows: string[][]): string {
   // BOM : Excel reconnaît alors l'UTF-8 (accents).
   return '﻿' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
 }
 
+/** Date ISO → « jj/mm/aaaa ». */
 const frDate = (iso: string) => {
   const [y, m, d] = iso.slice(0, 10).split('-');
   return `${d}/${m}/${y}`;
@@ -242,6 +283,8 @@ const frDate = (iso: string) => {
 /**
  * Export de l'historique au format de l'import (aller-retour possible) :
  * pleins en rubrique « Carburant », entretiens et réparations dans leurs rubriques.
+ *
+ * @param operationLabel Libellé d'une opération d'entretien, pour le commentaire.
  */
 export function exportHistoryCsv(input: AnalysisInput, operationLabel: (op: string) => string): string {
   const name = new Map(input.vehicles.map((v) => [v.id, v.name]));
@@ -303,6 +346,7 @@ export function exportHistoryCsv(input: AnalysisInput, operationLabel: (op: stri
   );
 }
 
+/** Bilan mensuel au format CSV : une ligne par mois de la période. */
 export function exportMonthlyCsv(rows: MonthRow[]): string {
   return toCsv(
     ['Mois', 'Distance (km)', 'Carburant (L)', 'Dépense carburant (€)', 'Entretien et réparations (€)', 'Consommation (L/100 km)', 'Prix moyen (€/L)', 'CO2 (kg)', 'Pleins'],

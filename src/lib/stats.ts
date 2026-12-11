@@ -1,9 +1,16 @@
+/**
+ * Calculs sur les pleins : consommation plein à plein, détection des trous d'historique,
+ * plein précédent.
+ */
 import type { FuelEntry } from './types';
 
+/** Portion de trajet entre deux pleins complets. */
 export interface ConsumptionSegment {
   /** id du plein complet qui clôt le segment */
   entryId: number;
+  /** Kilomètres parcourus entre les deux pleins complets. */
   distance: number;
+  /** Carburant ajouté sur le segment (pleins partiels compris). */
   quantity: number;
   /** L/100 km (ou kWh/100 km) */
   consumption: number;
@@ -14,10 +21,15 @@ export interface ConsumptionSegment {
  * entre deux pleins complets, on additionne les quantités de tous les pleins
  * (partiels compris) qui suivent le premier plein complet, et on divise par
  * la distance parcourue. Les pleins partiels seuls ne permettent pas de calcul.
+ *
+ * @param entries Pleins d'un seul véhicule, dans n'importe quel ordre.
+ * @param breaks  Pleins qui suivent une interruption d'historique (voir `detectGaps`) :
+ *                aucun segment ne se clôt dessus, le calcul repart de zéro.
+ * @returns Les segments calculés et la consommation moyenne pondérée par la distance
+ *          (`null` sans segment).
  */
 export function computeConsumption(
   entries: FuelEntry[],
-  /** pleins qui suivent une interruption d'historique : aucun segment ne se clôt dessus */
   breaks: Set<number> = new Set(),
 ): {
   segments: ConsumptionSegment[];
@@ -61,7 +73,9 @@ export function computeConsumption(
   };
 }
 
+/** Interruption d'historique : des pleins n'ont pas été saisis avant ce plein. */
 export interface HistoryGap {
+  /** Plein qui suit l'interruption. */
   entryId: number;
   vehicleId: number;
   date: string;
@@ -94,4 +108,18 @@ export function detectGaps(entries: FuelEntry[]): HistoryGap[] {
     }
   }
   return gaps;
+}
+
+/**
+ * Plein qui précède un kilométrage donné (le plus proche en dessous).
+ *
+ * @param fills     Pleins du véhicule, dans n'importe quel ordre.
+ * @param mileage   Kilométrage de référence ; `null` renvoie le dernier plein connu.
+ * @param excludeId Plein à ignorer (celui qu'on est en train de corriger).
+ * @returns Le plein trouvé, ou `undefined` s'il n'y en a pas.
+ */
+export function previousFill(fills: FuelEntry[], mileage: number | null, excludeId?: number): FuelEntry | undefined {
+  return fills
+    .filter((e) => e.id !== excludeId && (mileage == null || e.mileage < mileage))
+    .reduce<FuelEntry | undefined>((best, e) => (!best || e.mileage > best.mileage ? e : best), undefined);
 }

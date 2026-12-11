@@ -1,3 +1,9 @@
+/**
+ * Mise en page racine : polices, thème de navigation, base SQLite et pile d'écrans.
+ *
+ * L'écran de démarrage reste affiché jusqu'au chargement des polices et à l'ouverture
+ * (et la migration) de la base.
+ */
 import { IMFellEnglish_400Regular, IMFellEnglish_400Regular_Italic } from '@expo-google-fonts/im-fell-english';
 import { Kalam_300Light, Kalam_400Regular, Kalam_700Bold } from '@expo-google-fonts/kalam';
 import { SpecialElite_400Regular } from '@expo-google-fonts/special-elite';
@@ -12,8 +18,10 @@ import { Loading } from '@/components/ui';
 import { Fonts, Paper } from '@/constants/theme';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/db/schema';
 
+// Garde l'écran de démarrage tant que l'application n'est pas prête.
 SplashScreen.preventAutoHideAsync();
 
+/** Masque l'écran de démarrage dès qu'il est rendu, c'est-à-dire une fois la base prête. */
 function HideSplash() {
   useEffect(() => {
     SplashScreen.hideAsync();
@@ -21,6 +29,7 @@ function HideSplash() {
   return null;
 }
 
+/** Couleurs « papier » appliquées aux en-têtes et fonds de navigation. */
 const navTheme = {
   ...DefaultTheme,
   colors: {
@@ -33,6 +42,7 @@ const navTheme = {
   },
 };
 
+/** Racine de l'application, chargée par Expo Router. */
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     IMFellEnglish_400Regular,

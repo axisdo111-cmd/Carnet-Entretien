@@ -1,3 +1,9 @@
+/**
+ * Écran de saisie ou de correction d'un entretien (route `/maintenance-form`, en modale).
+ *
+ * Paramètres : `vehicleId` (obligatoire) et `id` (présent en correction).
+ * Opérations cochées (vidange, filtres…), garage, coût et prochaine échéance (km ou date).
+ */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -5,23 +11,12 @@ import { Alert } from 'react-native';
 
 import { Button, ChipSelect, DateField, Field, FormScreen, Loading, Row, SectionTitle, T } from '@/components/ui';
 import { useTheme } from '@/constants/theme';
-import { deleteMaintenance, getLastMileage, getMaintenance, getVehicle, saveMaintenance } from '@/db/repo';
-import { MAINTENANCE_OPERATIONS } from '@/lib/constants';
+import { deleteMaintenance, getLastMileage, getMaintenance, getVehicle, saveMaintenance } from '@/db';
+import { operationsForFuel } from '@/lib/constants';
 import { formatKm, numberToInput, parseNumber, todayIso } from '@/lib/format';
-import type { FuelType, Vehicle } from '@/lib/types';
+import type { Vehicle } from '@/lib/types';
 
-/** Masque les filtres sans objet pour la motorisation (ex. filtre à gazole sur une essence). */
-function operationsFor(fuel: FuelType) {
-  return MAINTENANCE_OPERATIONS.filter((o) => {
-    if (fuel === 'electrique') {
-      return !['vidange', 'filtre_huile', 'filtre_air', 'filtre_gazole', 'filtre_essence', 'bougies', 'courroie'].includes(o.value);
-    }
-    if (o.value === 'filtre_gazole') return fuel === 'gazole' || fuel === 'hybride_gazole';
-    if (o.value === 'filtre_essence' || o.value === 'bougies') return fuel !== 'gazole' && fuel !== 'hybride_gazole';
-    return true;
-  });
-}
-
+/** Écran de saisie d'un entretien. */
 export default function MaintenanceFormScreen() {
   const params = useLocalSearchParams<{ vehicleId: string; id?: string }>();
   const vehicleId = Number(params.vehicleId);
@@ -74,9 +69,11 @@ export default function MaintenanceFormScreen() {
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
+  /** Coche ou décoche une opération. */
   const toggle = (op: string) =>
     setOperations((list) => (list.includes(op) ? list.filter((x) => x !== op) : [...list, op]));
 
+  /** Valide puis enregistre l'entretien et revient à la fiche véhicule. */
   const onSave = async () => {
     setSubmitted(true);
     if (hasErrors) return;
@@ -104,6 +101,7 @@ export default function MaintenanceFormScreen() {
     }
   };
 
+  /** Demande confirmation puis supprime l'entretien. */
   const onDelete = () =>
     Alert.alert('Supprimer cet entretien ?', undefined, [
       { text: 'Annuler', style: 'cancel' },
@@ -136,7 +134,7 @@ export default function MaintenanceFormScreen() {
       {lastMileage != null && !editId ? <T variant="small">Dernier kilométrage connu : {formatKm(lastMileage)}</T> : null}
 
       <SectionTitle>Opérations réalisées *</SectionTitle>
-      <ChipSelect options={operationsFor(vehicle.fuel_type)} value={operations} onChange={toggle} />
+      <ChipSelect options={operationsForFuel(vehicle.fuel_type)} value={operations} onChange={toggle} />
       {submitted && errors.operations ? <T style={{ color: c.danger }}>{errors.operations}</T> : null}
 
       <SectionTitle>Prestataire & coût</SectionTitle>
