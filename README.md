@@ -1,69 +1,161 @@
-# Carnet Auto — gestionnaire de véhicules
+<p align="center">
+  <img src="assets/images/icon.png" width="140" alt="Logo Carnet Auto" />
+</p>
 
-Application mobile (Android en priorité, testée pour Galaxy S23 Ultra) de suivi de véhicules,
-pour particuliers comme professionnels. Données stockées **localement** sur le téléphone (SQLite).
+<h1 align="center">Carnet Auto</h1>
+
+<p align="center">
+  Le carnet d'entretien de vos véhicules, dans la poche.<br />
+  Pleins, entretiens, pannes, consommation et coûts — pour un particulier comme pour une flotte professionnelle.
+</p>
+
+<p align="center">
+  <img alt="Expo SDK 58" src="https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo" />
+  <img alt="React Native" src="https://img.shields.io/badge/React%20Native-0.88-61DAFB?logo=react&logoColor=black" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" />
+  <img alt="Android" src="https://img.shields.io/badge/Android-prioritaire-3DDC84?logo=android&logoColor=white" />
+  <img alt="Données locales" src="https://img.shields.io/badge/données-100%25%20locales-8A6D3B" />
+</p>
+
+---
+
+## Pourquoi
+
+Carnet Auto remplace le carnet papier de la boîte à gants, sans en perdre le charme : l'interface reprend
+l'aspect d'un vieux carnet d'entretien (papier jauni, marge rouge, fiches bristol, écriture manuscrite).
+
+**Aucun compte, aucun serveur.** Toutes les données restent sur le téléphone, dans une base SQLite locale.
+L'export CSV permet de les sauvegarder ou de les ouvrir dans un tableur.
 
 ## Fonctionnalités
 
-- **Véhicules** : photo (appareil photo ou galerie), nom, marque, modèle, année, immatriculation,
-  VIN (contrôle 17 caractères), carburant, usage perso/pro, réservoir, kilométrage initial, 1re mise en circulation.
-- **Pleins** : date, kilométrage, carburant (rappel de celui du véhicule), quantité, montant payé ↔ prix/L
-  (calcul automatique), plein complet/partiel, station géolocalisée automatiquement + nom saisi
-  (pré-rempli si une station connue est à moins de 250 m), ouverture dans Google Maps.
-- **Entretiens** : date, kilométrage, opérations (vidange, filtres huile/air/habitacle/gazole/essence, freins,
-  courroie, pneus…), garage, coût, prochaine échéance (km ou date) avec alertes.
-- **Pannes / réparations** : symptômes, diagnostic/code défaut, travaux, garage, main-d'œuvre,
-  pièces changées (désignation, référence, quantité, prix), total, statut en cours/réparé.
-- **Tableau de bord par véhicule** : consommation moyenne (méthode plein à plein), coûts par poste,
-  coût au km, derniers remplacements de filtres/vidange.
+### Véhicules
+- Plusieurs véhicules : photo (appareil photo ou galerie), nom, marque, modèle, année, immatriculation,
+  **VIN** (contrôle des 17 caractères), carburant, usage personnel ou professionnel, capacité du réservoir,
+  kilométrage initial, date de 1re mise en circulation.
+- Fiche véhicule avec accès rapides **Analyse**, **Carburant** et **+ Ajout**, relevé des coûts
+  (carburant, entretiens, réparations, coût au km), derniers remplacements (vidange, filtres) et alertes d'échéance.
 
-- **Import CSV** (bouton « Importer » / « Importer un historique ») : reprend l'historique d'un autre carnet
-  (colonnes reconnues par leur nom : Date, Véhicule, Rubrique, Dépense, Prix, Volume, Kilométrage, Plein partiel,
-  Commentaire…). Aperçu par véhicule, association à un véhicule existant ou création, doublons ignorés
-  (réimporter un export plus récent n'ajoute que les nouvelles lignes).
+### Pleins de carburant
+- Saisie : date, kilométrage (avec **rappel du dernier plein**), montant total, volume, **plein complet ou partiel**.
+- Station **géolocalisée automatiquement**, nom saisi à la main ou pré-rempli si une station connue est à moins de 250 m,
+  ouverture dans Google Maps.
+- À la validation : **distance parcourue** depuis le plein précédent, **prix au litre** et consommation.
+- Registre des achats : date, montant payé, prix à la pompe (€/L), consommation (L/100 km).
+- Consommation calculée par la méthode **plein à plein** (les pleins partiels sont cumulés jusqu'au plein complet suivant).
+  Les interruptions d'historique (pleins non saisis) sont détectées et exclues des calculs.
 
-- **Analyse** (accueil → « Analyse & bilan », ou fiche véhicule → « Analyser ce véhicule ») : tous véhicules ou un seul,
-  sur 12 mois / 24 mois / 5 ans / tout. Bilan (distance, consommation, prix moyen, coût carburant/km, coût total/km,
-  distance par litre et par euro, CO₂), comparaison par véhicule, graphiques mensuels (dépenses, km, consommation,
-  prix, CO₂) ou liste, extraction CSV (historique réimportable, bilan mensuel). Facteurs CO₂ : `src/lib/analytics.ts`.
+### Entretiens
+- Date, kilométrage, opérations : vidange, filtres à **huile / air / habitacle / gazole / essence**, freins, courroie, pneus…
+- Garage, coût, prochaine échéance (kilométrage ou date) avec alertes « bientôt » / « en retard ».
 
-## Apparence
+### Pannes et réparations
+- Symptômes, diagnostic ou code défaut, travaux effectués, garage, main-d'œuvre.
+- **Pièces changées** : désignation, référence, quantité, prix unitaire — total calculé.
+- Statut en cours / réparé.
 
-Thème « carnet d'entretien ancien » : papier jauni (`assets/paper/`), marge rouge, fiches bristol, écriture manuscrite
-(Kalam) pour les données, machine à écrire (Special Elite) pour les libellés, titres imprimés (IM Fell English).
-Icône et écran de démarrage générés depuis `docs/Carnet-d'entretien.jpeg` :
-`python3 scripts/generate-icons.py "docs/Carnet-d'entretien.jpeg"` (à relancer si le logo change).
+### Analyse et bilan
+- Un véhicule ou **tous**, sur 12 mois, 24 mois, 5 ans ou tout l'historique.
+- Bilan : distance, carburant consommé, consommation moyenne, prix moyen du litre, coût carburant au km,
+  coût total au km, **distance par litre**, **distance par euro**, dépenses, **bilan CO₂** (total et g/km).
+- Comparaison entre véhicules.
+- Graphiques mensuels (dépenses, kilomètres, consommation, prix du carburant, CO₂) ou vue en liste.
 
-## Stack
+### Correction des saisies
+- Toute saisie (plein, entretien, panne) se **corrige ou se supprime** en touchant sa ligne (« ✎ Modifier »).
+- Juste après un plein, le bouton **Corriger cette saisie** rouvre ce qui vient d'être enregistré.
 
-Expo SDK 58 · React Native · TypeScript · Expo Router · expo-sqlite · expo-location · expo-image-picker · expo-file-system.
+### Import et export CSV
+- **Import** d'un historique existant, avec aperçu par véhicule, association à un véhicule existant ou création,
+  et doublons ignorés (réimporter un fichier plus récent n'ajoute que les nouvelles lignes).
+- **Export** par véhicule ou pour tous : historique complet (réimportable) et bilan mensuel,
+  partagés via le menu Android (Drive, e-mail, Fichiers…).
 
+Format reconnu (séparateur `;`, `,` ou tabulation ; dates `jj/mm/aaaa` ou `aaaa-mm-jj` ; virgule décimale acceptée) :
+
+```csv
+Date;Véhicule;Rubrique;Dépense;Prix;Volume (L);Kilométrage précédent (km);Kilométrage (km);Kilométrage parcouru (km);Plein partiel;Commentaire
+14/03/2025;Ma voiture;Carburant;62,40;1,789;34,88;45210;45890;680;;
 ```
-src/
-  app/            écrans (Expo Router)
-  components/ui.tsx  composants d'interface
-  db/             schéma SQLite (migrations) + requêtes
-  lib/            types, constantes, formats, calcul de consommation, photo, localisation
+
+Les colonnes sont reconnues par leur nom ; l'ordre n'a pas d'importance. Si l'un des trois montants
+(dépense, prix, volume) manque, il est déduit des deux autres.
+
+## Installation
+
+### Prérequis
+- [Node.js](https://nodejs.org/) 20 ou plus récent
+- Un téléphone Android avec **[Expo Go](https://play.google.com/store/apps/details?id=host.exp.exponent)** compatible SDK 58,
+  ou un émulateur Android (Android Studio)
+
+### Lancer en développement
+
+```bash
+git clone git@github.com:axisdo111-cmd/Carnet-Entretien.git
+cd Carnet-Entretien
+npm install
+npx expo start
 ```
 
-## Lancer sur le téléphone
+Scannez le QR code avec Expo Go (PC et téléphone sur le même Wi-Fi ; sinon `npx expo start --tunnel`).
+Dans Expo Go, l'icône affichée est celle d'Expo : le logo de l'application n'apparaît que dans un APK.
 
-1. Installer **Expo Go** depuis le Play Store sur le S23 Ultra.
-2. `npm install` puis `npx expo start`
-3. Scanner le QR code avec Expo Go (PC et téléphone sur le même Wi-Fi, sinon `npx expo start --tunnel`).
+### Construire un APK installable
 
-## Générer un APK installable
-
-```
+```bash
 npx eas-cli@latest login
 npx eas-cli@latest build -p android --profile preview
 ```
 
-## Vérifications
+Profils (`eas.json`) : `development` et `preview` produisent un APK, `production` un App Bundle pour le Play Store.
+
+## Structure du projet
 
 ```
-npx tsc --noEmit
-npx expo lint
-npx expo-doctor
+src/
+├── app/                 écrans (Expo Router)
+│   ├── index.tsx          liste des véhicules
+│   ├── vehicle/[id].tsx   fiche véhicule
+│   ├── fuel-list.tsx      registre des achats de carburant
+│   ├── fuel-form.tsx      saisie / correction d'un plein
+│   ├── maintenance-form.tsx, repair-form.tsx, vehicle-form.tsx
+│   ├── analysis.tsx       analyse, graphiques et export
+│   └── import.tsx         import CSV
+├── components/          interface « carnet papier » (ui.tsx) et graphiques SVG (charts.tsx)
+├── db/                  schéma SQLite (migrations) et requêtes
+├── hooks/
+└── lib/                 calculs (consommation, analyse, CO₂), import/export CSV, formats, localisation, photos
+assets/                  icônes, écran de démarrage, textures papier
+scripts/generate-icons.py  génère icône et écran de démarrage depuis un logo carré
 ```
-# Carnet-Entretien
+
+## Personnalisation
+
+- **Logo** : remplacez l'image puis régénérez les icônes :
+  `python3 scripts/generate-icons.py "docs/Carnet-d'entretien.jpeg"` (nécessite Pillow).
+- **Facteurs CO₂** : `CO2_FACTORS` dans `src/lib/analytics.ts`, en kg de CO₂ par litre (ou par kWh) :
+
+  | Carburant | kg CO₂ / unité |
+  |---|---|
+  | Gazole | 2,65 / L |
+  | SP95, SP98 | 2,31 / L |
+  | SP95-E10 | 2,24 / L |
+  | E85 | 1,61 / L |
+  | GPL | 1,66 / L |
+  | Électrique | 0,06 / kWh |
+
+  Ce sont des valeurs indicatives de combustion : le bilan est une estimation, pas une mesure.
+
+## Technologies
+
+Expo SDK 58 · React Native 0.88 · React 19 · TypeScript · Expo Router · expo-sqlite · expo-location ·
+expo-image-picker · expo-file-system · expo-sharing · react-native-svg · polices Google Fonts
+(IM Fell English, Special Elite, Kalam).
+
+## Vérifications
+
+```bash
+npx tsc --noEmit     # types
+npx expo lint        # lint
+npx expo-doctor      # dépendances et configuration
+```

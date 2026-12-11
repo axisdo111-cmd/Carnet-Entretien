@@ -1,98 +1,113 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, Stack } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback } from 'react';
+import { FlatList, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Button, Card, EmptyState, Fab, Loading, PaperPage, Row, StampBadge, T, TapedPhoto } from '@/components/ui';
+import { Fonts, MarginInset, Paper, Spacing } from '@/constants/theme';
+import { listVehicles, type VehicleSummary } from '@/db/repo';
+import { useFocusData } from '@/hooks/use-focus-data';
+import { fuelLabel } from '@/lib/constants';
+import { formatKm } from '@/lib/format';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+export default function VehiclesScreen() {
+  const db = useSQLiteContext();
+  const insets = useSafeAreaInsets();
+  const { data, error } = useFocusData(useCallback(() => listVehicles(db), [db]));
+
+  if (error) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <PaperPage>
+        <EmptyState title="Lecture impossible" hint={error.message} />
+      </PaperPage>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+  if (!data) return <Loading />;
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <PaperPage>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable hitSlop={10} onPress={() => router.push('/import')} accessibilityRole="button">
+              <Text style={{ fontFamily: Fonts.typewriter, fontSize: 14, color: Paper.ink, letterSpacing: 1 }}>IMPORTER</Text>
+            </Pressable>
+          ),
+        }}
+      />
+      <FlatList
+        data={data}
+        keyExtractor={(v) => String(v.id)}
+        contentContainerStyle={{
+          paddingLeft: MarginInset,
+          paddingRight: Spacing.lg,
+          paddingTop: Spacing.lg,
+          gap: Spacing.lg,
+          paddingBottom: insets.bottom + 110,
+        }}
+        ListHeaderComponent={
+          data.length > 0 ? (
+            <T variant="muted" style={{ fontFamily: Fonts.titleItalic, fontSize: 17 }}>
+              {data.length} véhicule{data.length > 1 ? 's' : ''} consigné{data.length > 1 ? 's' : ''} dans ce carnet
+            </T>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          <EmptyState
+            title="Carnet vierge"
+            hint="Inscrivez votre premier véhicule pour consigner pleins, entretiens et réparations."
+          />
+        }
+        ListFooterComponent={
+          <View style={{ gap: Spacing.md, marginTop: Spacing.sm }}>
+            {data.length > 0 ? <Button title="Analyse & bilan" onPress={() => router.push('/analysis')} /> : null}
+            <Button title="Importer un historique (CSV)" variant="secondary" onPress={() => router.push('/import')} />
+          </View>
+        }
+        renderItem={({ item, index }) => <VehicleCard v={item} index={index} />}
+      />
+      <Fab label="Véhicule" onPress={() => router.push('/vehicle-form')} />
+    </PaperPage>
   );
 }
 
-export default function HomeScreen() {
+function VehicleCard({ v, index }: { v: VehicleSummary; index: number }) {
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <Pressable
+      onPress={() => router.push({ pathname: '/vehicle/[id]', params: { id: String(v.id) } })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+      <Card>
+        <Row style={{ alignItems: 'flex-start', gap: Spacing.md }}>
+          <View style={{ width: 110 }}>
+            <TapedPhoto
+              uri={v.photo_uri}
+              width={110}
+              height={78}
+              rotate={index % 2 ? 2 : -2}
+              placeholder={<T style={{ fontSize: 30 }}>🚗</T>}
+            />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T style={{ fontFamily: Fonts.title, fontSize: 22 }} numberOfLines={1}>
+              {v.name}
+            </T>
+            {v.brand || v.model || v.year ? (
+              <T variant="ink" numberOfLines={1}>
+                {[v.brand, v.model, v.year].filter(Boolean).join(' ')}
+              </T>
+            ) : null}
+            <T variant="small">
+              {v.last_mileage != null ? `${formatKm(v.last_mileage)} au compteur` : 'Kilométrage non renseigné'}
+            </T>
+          </View>
+        </Row>
+        <Row style={{ flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.xs }}>
+          {v.plate ? <StampBadge text={v.plate} color={Paper.ink} rotate={-1} /> : null}
+          <StampBadge text={fuelLabel(v.fuel_type)} color={Paper.textSecondary} rotate={1} />
+          {v.usage === 'pro' ? <StampBadge text="Professionnel" color={Paper.danger} rotate={-3} /> : null}
+        </Row>
+      </Card>
+    </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});
