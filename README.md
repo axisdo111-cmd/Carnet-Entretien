@@ -1,56 +1,69 @@
-# Welcome to your Expo app 👋
+# Carnet Auto — gestionnaire de véhicules
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Application mobile (Android en priorité, testée pour Galaxy S23 Ultra) de suivi de véhicules,
+pour particuliers comme professionnels. Données stockées **localement** sur le téléphone (SQLite).
 
-## Get started
+## Fonctionnalités
 
-1. Install dependencies
+- **Véhicules** : photo (appareil photo ou galerie), nom, marque, modèle, année, immatriculation,
+  VIN (contrôle 17 caractères), carburant, usage perso/pro, réservoir, kilométrage initial, 1re mise en circulation.
+- **Pleins** : date, kilométrage, carburant (rappel de celui du véhicule), quantité, montant payé ↔ prix/L
+  (calcul automatique), plein complet/partiel, station géolocalisée automatiquement + nom saisi
+  (pré-rempli si une station connue est à moins de 250 m), ouverture dans Google Maps.
+- **Entretiens** : date, kilométrage, opérations (vidange, filtres huile/air/habitacle/gazole/essence, freins,
+  courroie, pneus…), garage, coût, prochaine échéance (km ou date) avec alertes.
+- **Pannes / réparations** : symptômes, diagnostic/code défaut, travaux, garage, main-d'œuvre,
+  pièces changées (désignation, référence, quantité, prix), total, statut en cours/réparé.
+- **Tableau de bord par véhicule** : consommation moyenne (méthode plein à plein), coûts par poste,
+  coût au km, derniers remplacements de filtres/vidange.
 
-   ```bash
-   npm install
-   ```
+- **Import CSV** (bouton « Importer » / « Importer un historique ») : reprend l'historique d'un autre carnet
+  (colonnes reconnues par leur nom : Date, Véhicule, Rubrique, Dépense, Prix, Volume, Kilométrage, Plein partiel,
+  Commentaire…). Aperçu par véhicule, association à un véhicule existant ou création, doublons ignorés
+  (réimporter un export plus récent n'ajoute que les nouvelles lignes).
 
-2. Start the app
+- **Analyse** (accueil → « Analyse & bilan », ou fiche véhicule → « Analyser ce véhicule ») : tous véhicules ou un seul,
+  sur 12 mois / 24 mois / 5 ans / tout. Bilan (distance, consommation, prix moyen, coût carburant/km, coût total/km,
+  distance par litre et par euro, CO₂), comparaison par véhicule, graphiques mensuels (dépenses, km, consommation,
+  prix, CO₂) ou liste, extraction CSV (historique réimportable, bilan mensuel). Facteurs CO₂ : `src/lib/analytics.ts`.
 
-   ```bash
-   npx expo start
-   ```
+## Apparence
 
-In the output, you'll find options to open the app in a
+Thème « carnet d'entretien ancien » : papier jauni (`assets/paper/`), marge rouge, fiches bristol, écriture manuscrite
+(Kalam) pour les données, machine à écrire (Special Elite) pour les libellés, titres imprimés (IM Fell English).
+Icône et écran de démarrage générés depuis `docs/Carnet-d'entretien.jpeg` :
+`python3 scripts/generate-icons.py "docs/Carnet-d'entretien.jpeg"` (à relancer si le logo change).
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Stack
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Expo SDK 58 · React Native · TypeScript · Expo Router · expo-sqlite · expo-location · expo-image-picker · expo-file-system.
 
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+src/
+  app/            écrans (Expo Router)
+  components/ui.tsx  composants d'interface
+  db/             schéma SQLite (migrations) + requêtes
+  lib/            types, constantes, formats, calcul de consommation, photo, localisation
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Lancer sur le téléphone
 
-### Other setup steps
+1. Installer **Expo Go** depuis le Play Store sur le S23 Ultra.
+2. `npm install` puis `npx expo start`
+3. Scanner le QR code avec Expo Go (PC et téléphone sur le même Wi-Fi, sinon `npx expo start --tunnel`).
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Générer un APK installable
 
-## Learn more
+```
+npx eas-cli@latest login
+npx eas-cli@latest build -p android --profile preview
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Vérifications
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```
+npx tsc --noEmit
+npx expo lint
+npx expo-doctor
+```
+# Carnet-Entretien
