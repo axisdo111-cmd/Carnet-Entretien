@@ -112,6 +112,23 @@ npx eas-cli@latest build -p android --profile preview
 ```
 
 Profils (`eas.json`) : `development` et `preview` produisent un APK, `production` un App Bundle pour le Play Store.
+Chaque profil écoute le canal EAS Update du même nom.
+
+### Mettre à jour sans réinstaller (EAS Update)
+
+Une modification qui ne touche que le code JavaScript / TypeScript (écrans, calculs, migrations SQLite…)
+se publie à distance, sans nouvel APK :
+
+```bash
+npx eas-cli@latest update --channel preview --environment preview --message "Description de la correction"
+```
+
+L'application télécharge la mise à jour au lancement et l'applique au lancement suivant
+(fermer puis rouvrir l'app deux fois).
+
+La version d'exécution suit la politique `fingerprint` : elle est calculée à partir de la partie native.
+Ajouter un module natif, modifier un plugin ou la configuration `app.json` change cette empreinte :
+il faut alors reconstruire un APK, et les mises à jour publiées ne visent que les APK compatibles.
 
 ## Structure du projet
 

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Carnet Auto",
     "slug": "carnet-auto",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "carnetauto",
@@ -12,7 +12,7 @@
       "bundleIdentifier": "fr.carnetauto.app"
     },
     "android": {
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#13283F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -78,6 +78,12 @@
         "projectId": "9d945c97-d768-4dd9-9f89-21329e3877c9"
       }
     },
-    "owner": "dragon11"
+    "owner": "dragon11",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9d945c97-d768-4dd9-9f89-21329e3877c9"
+    }
   }
 }
