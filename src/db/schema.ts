@@ -103,6 +103,26 @@ const MIGRATIONS: string[] = [
   UPDATE vehicles SET fuel_type = 'sp95e10' WHERE fuel_type = 'sp95';
   UPDATE fuel_entries SET fuel_type = 'sp95e10' WHERE fuel_type = 'sp95';
   `,
+  // v4 : réparation des pleins dont le carburant est incompatible avec la motorisation
+  // du véhicule (ex. pleins importés en gazole sur un véhicule ensuite corrigé en essence).
+  // Ils reprennent le carburant par défaut du véhicule ; mêmes règles que `fuelChoicesFor`.
+  `
+  UPDATE fuel_entries
+  SET fuel_type = (
+    SELECT CASE v.fuel_type WHEN 'hybride_essence' THEN 'sp95e10' ELSE v.fuel_type END
+    FROM vehicles v WHERE v.id = fuel_entries.vehicle_id
+  )
+  WHERE EXISTS (
+    SELECT 1 FROM vehicles v
+    WHERE v.id = fuel_entries.vehicle_id
+      AND NOT (
+        (v.fuel_type = 'gazole' AND fuel_entries.fuel_type = 'gazole')
+        OR (v.fuel_type IN ('sp95e10', 'sp98', 'hybride_essence', 'e85') AND fuel_entries.fuel_type IN ('sp95e10', 'sp98', 'e85'))
+        OR (v.fuel_type = 'gpl' AND fuel_entries.fuel_type IN ('gpl', 'sp95e10', 'sp98'))
+        OR (v.fuel_type = 'electrique' AND fuel_entries.fuel_type = 'electrique')
+      )
+  );
+  `,
 ];
 
 /**

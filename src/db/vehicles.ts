@@ -3,6 +3,7 @@
  */
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { defaultFuelFor, fuelChoicesFor } from '@/lib/constants';
 import type { Vehicle } from '@/lib/types';
 
 import { save, type Insert } from './core';
@@ -35,13 +36,31 @@ export function getVehicle(db: SQLiteDatabase, id: number): Promise<Vehicle | nu
 }
 
 /**
- * Crée ou modifie un véhicule.
+ * Crée ou modifie un véhicule. En modification, les pleins dont le carburant n'est plus
+ * compatible avec la motorisation (voir `fuelChoicesFor`) reprennent le carburant par défaut
+ * du véhicule : corriger « Gazole » en « SP95 / E10 » corrige aussi l'historique.
  *
  * @param id Identifiant du véhicule à modifier ; absent pour une création.
  * @returns L'identifiant du véhicule.
  */
-export function saveVehicle(db: SQLiteDatabase, v: Omit<Insert<Vehicle>, 'created_at'>, id?: number): Promise<number> {
-  return save(db, 'vehicles', { ...v }, id);
+export async function saveVehicle(
+  db: SQLiteDatabase,
+  v: Omit<Insert<Vehicle>, 'created_at'>,
+  id?: number,
+): Promise<number> {
+  if (id == null) return save(db, 'vehicles', { ...v });
+  let savedId = id;
+  await db.withTransactionAsync(async () => {
+    savedId = await save(db, 'vehicles', { ...v }, id);
+    const allowed = fuelChoicesFor(v.fuel_type);
+    await db.runAsync(
+      `UPDATE fuel_entries SET fuel_type = ? WHERE vehicle_id = ? AND fuel_type NOT IN (${allowed.map(() => '?').join(',')})`,
+      defaultFuelFor(v.fuel_type),
+      id,
+      ...allowed,
+    );
+  });
+  return savedId;
 }
 
 /** Supprime un véhicule ; ses pleins, entretiens et réparations sont supprimés en cascade. */
