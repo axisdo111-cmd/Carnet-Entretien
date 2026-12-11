@@ -215,6 +215,43 @@ export function Button({
   );
 }
 
+/** Bouton-tampon à pictogramme : le libellé n'est lu que par l'accessibilité (TalkBack). */
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  variant = 'secondary',
+  style,
+}: {
+  icon: (color: string) => ReactNode;
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary';
+  style?: StyleProp<ViewStyle>;
+}) {
+  const color = variant === 'primary' ? C.ink : C.textSecondary;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.stamp,
+        {
+          paddingVertical: 8,
+          borderColor: color,
+          backgroundColor: variant === 'primary' ? 'rgba(34, 64, 111, 0.10)' : 'transparent',
+          opacity: pressed ? 0.6 : 1,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
+        },
+        style,
+      ]}>
+      {icon(color)}
+    </Pressable>
+  );
+}
+
 /** Tampon rouge flottant en bas à droite (zone du pouce sur grand écran). */
 export function Fab({ label, onPress }: { label: string; onPress: () => void }) {
   const insets = useSafeAreaInsets();

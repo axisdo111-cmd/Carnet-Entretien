@@ -33,7 +33,7 @@ L'export CSV permet de les sauvegarder ou de les ouvrir dans un tableur.
 - Plusieurs véhicules : photo (appareil photo ou galerie), nom, marque, modèle, année, immatriculation,
   **VIN** (contrôle des 17 caractères), carburant, usage personnel ou professionnel, capacité du réservoir,
   kilométrage initial, date de 1re mise en circulation.
-- Fiche véhicule avec accès rapides **Analyse**, **Carburant** et **+ Ajout**, relevé des coûts
+- Fiche véhicule avec trois pictogrammes d'accès rapide (📊 analyse, ⛽ registre carburant, ＋ ajout d'un plein), relevé des coûts
   (carburant, entretiens, réparations, coût au km), derniers remplacements (vidange, filtres) et alertes d'échéance.
 
 ### Pleins de carburant

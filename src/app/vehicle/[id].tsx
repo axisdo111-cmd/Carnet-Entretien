@@ -4,11 +4,12 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChartIcon, PlusIcon, PumpIcon } from '@/components/icons';
 import {
-  Button,
   Card,
   EmptyState,
   Fab,
+  IconButton,
   InfoLine,
   Loading,
   PaperPage,
@@ -161,19 +162,25 @@ export default function VehicleDetailScreen() {
 
             {/* Accès rapides */}
             <Row style={{ gap: Spacing.sm }}>
-              <Button
-                title="Analyse"
-                variant="secondary"
+              <IconButton
+                label="Analyse du véhicule"
+                icon={(col) => <ChartIcon color={col} />}
                 style={{ flex: 1 }}
                 onPress={() => router.push({ pathname: '/analysis', params: { vehicleId: String(vehicleId) } })}
               />
-              <Button
-                title="Carburant"
-                variant="secondary"
+              <IconButton
+                label="Registre carburant"
+                icon={(col) => <PumpIcon color={col} />}
                 style={{ flex: 1 }}
                 onPress={() => router.push({ pathname: '/fuel-list', params: { vehicleId: String(vehicleId) } })}
               />
-              <Button title="+ Ajout" style={{ flex: 1 }} onPress={() => openForm('fuel')} />
+              <IconButton
+                label="Ajouter un plein"
+                variant="primary"
+                icon={(col) => <PlusIcon color={col} />}
+                style={{ flex: 1 }}
+                onPress={() => openForm('fuel')}
+              />
             </Row>
 
             {/* Alertes */}
