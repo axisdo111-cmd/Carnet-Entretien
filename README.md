@@ -31,7 +31,8 @@ L'export CSV permet de les sauvegarder ou de les ouvrir dans un tableur.
 
 ### Véhicules
 - Plusieurs véhicules : photo (appareil photo ou galerie), nom, marque, modèle, année, immatriculation,
-  **VIN** (contrôle des 17 caractères), carburant, usage personnel ou professionnel, capacité du réservoir,
+  **VIN** (contrôle des 17 caractères), carburant (ancien nom et étiquette européenne : SP95 / E10,
+  Gazole / B7, SP98 / E5, Superéthanol / E85, GPL, électrique, hybride essence), usage personnel ou professionnel, capacité du réservoir,
   kilométrage initial, date de 1re mise en circulation.
 - Fiche véhicule avec trois pictogrammes d'accès rapide (📊 analyse, ⛽ registre carburant, ＋ ajout d'un plein), relevé des coûts
   (carburant, entretiens, réparations, coût au km), derniers remplacements (vidange, filtres) et alertes d'échéance.
@@ -169,10 +170,10 @@ scripts/generate-icons.py     génère icône et écran de démarrage depuis un 
 
   | Carburant | kg CO₂ / unité |
   |---|---|
-  | Gazole | 2,65 / L |
-  | SP95, SP98 | 2,31 / L |
-  | SP95-E10 | 2,24 / L |
-  | E85 | 1,61 / L |
+  | Gazole / B7 | 2,65 / L |
+  | SP98 / E5 | 2,31 / L |
+  | SP95 / E10, Hybride (essence) | 2,24 / L |
+  | Superéthanol / E85 | 1,61 / L |
   | GPL | 1,66 / L |
   | Électrique | 0,06 / kWh |
 

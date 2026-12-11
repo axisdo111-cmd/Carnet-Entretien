@@ -12,7 +12,6 @@ import type { FuelEntry, FuelType, MaintenanceEntry, RepairWithTotal, Vehicle } 
  */
 export const CO2_FACTORS: Record<FuelType, number> = {
   gazole: 2.65,
-  sp95: 2.31,
   sp98: 2.31,
   sp95e10: 2.24,
   hybride_essence: 2.24,
@@ -23,8 +22,8 @@ export const CO2_FACTORS: Record<FuelType, number> = {
 
 /** Précaution de lecture affichée sous le graphique du CO₂. */
 export const CO2_NOTE =
-  'CO₂ à la combustion, facteurs indicatifs (gazole 2,65 kg/L, essence 2,31 kg/L, E10 2,24 kg/L, ' +
-  'GPL 1,66 kg/L, E85 1,61 kg/L, électricité 0,06 kg/kWh). Hors production du carburant.';
+  'CO₂ à la combustion, facteurs indicatifs (gazole B7 2,65 kg/L, SP98 E5 2,31 kg/L, SP95 E10 2,24 kg/L, ' +
+  'GPL 1,66 kg/L, superéthanol E85 1,61 kg/L, électricité 0,06 kg/kWh). Hors production du carburant.';
 
 /** Agrégats d'un mois (une ligne du bilan mensuel). */
 export interface MonthRow {

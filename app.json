@@ -2,7 +2,7 @@
   "expo": {
     "name": "Carnet Auto",
     "slug": "carnet-auto",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "carnetauto",
@@ -12,6 +12,7 @@
       "bundleIdentifier": "fr.carnetauto.app"
     },
     "android": {
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#13283F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

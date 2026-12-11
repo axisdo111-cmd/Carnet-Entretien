@@ -11,7 +11,6 @@ export type VehicleUsage = 'perso' | 'pro';
 /** Motorisation d'un véhicule, ou carburant d'un plein. */
 export type FuelType =
   | 'gazole'
-  | 'sp95'
   | 'sp95e10'
   | 'sp98'
   | 'e85'

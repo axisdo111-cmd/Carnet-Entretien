@@ -3,21 +3,24 @@
  */
 import type { FuelType, RepairStatus, VehicleUsage } from './types';
 
-/** Carburants et motorisations, dans l'ordre d'affichage. */
+/**
+ * Carburants et motorisations, dans l'ordre d'affichage. Le libellé associe l'ancien nom
+ * et l'étiquette européenne affichée sur les pompes (« Gazole / B7 »).
+ * La clé est stockée en base : ne jamais la renommer.
+ */
 export const FUEL_TYPES: { value: FuelType; label: string }[] = [
-  { value: 'gazole', label: 'Gazole' },
-  { value: 'sp95', label: 'SP95' },
-  { value: 'sp95e10', label: 'SP95-E10' },
-  { value: 'sp98', label: 'SP98' },
-  { value: 'e85', label: 'E85' },
+  { value: 'sp95e10', label: 'SP95 / E10' },
+  { value: 'gazole', label: 'Gazole / B7' },
+  { value: 'sp98', label: 'SP98 / E5' },
+  { value: 'e85', label: 'Superéthanol / E85' },
   { value: 'gpl', label: 'GPL' },
   { value: 'electrique', label: 'Électrique' },
-  { value: 'hybride_essence', label: 'Hybride essence' },
+  { value: 'hybride_essence', label: 'Hybride (essence)' },
 ];
 
 /**
  * Carburants proposés lors d'un plein, selon la motorisation du véhicule
- * (une essence accepte SP95, SP98, E10 et E85 ; un GPL roule aussi à l'essence…).
+ * (une essence accepte E10, E5 et E85 ; un GPL roule aussi à l'essence…).
  *
  * @returns Une nouvelle liste, que l'appelant peut compléter.
  */
@@ -25,15 +28,14 @@ export function fuelChoicesFor(vehicleFuel: FuelType): FuelType[] {
   switch (vehicleFuel) {
     case 'gazole':
       return ['gazole'];
-    case 'sp95':
     case 'sp95e10':
     case 'sp98':
     case 'hybride_essence':
-      return ['sp95e10', 'sp95', 'sp98', 'e85'];
+      return ['sp95e10', 'sp98', 'e85'];
     case 'e85':
-      return ['e85', 'sp95e10', 'sp95', 'sp98'];
+      return ['e85', 'sp95e10', 'sp98'];
     case 'gpl':
-      return ['gpl', 'sp95e10', 'sp95', 'sp98'];
+      return ['gpl', 'sp95e10', 'sp98'];
     case 'electrique':
       return ['electrique'];
   }
@@ -45,7 +47,7 @@ export function defaultFuelFor(vehicleFuel: FuelType): FuelType {
   return vehicleFuel;
 }
 
-/** Libellé d'un carburant (« gazole » → « Gazole ») ; la clé elle-même si elle est inconnue. */
+/** Libellé d'un carburant (« gazole » → « Gazole / B7 ») ; la clé elle-même si elle est inconnue. */
 export function fuelLabel(type: FuelType): string {
   return FUEL_TYPES.find((f) => f.value === type)?.label ?? type;
 }

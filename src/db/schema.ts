@@ -97,6 +97,12 @@ const MIGRATIONS: string[] = [
   UPDATE vehicles SET fuel_type = 'gazole' WHERE fuel_type = 'hybride_gazole';
   UPDATE fuel_entries SET fuel_type = 'gazole' WHERE fuel_type = 'hybride_gazole';
   `,
+  // v3 : le « SP95 » seul est retiré (les pompes le proposent sous l'étiquette E10) :
+  // les véhicules et pleins concernés passent au SP95 / E10.
+  `
+  UPDATE vehicles SET fuel_type = 'sp95e10' WHERE fuel_type = 'sp95';
+  UPDATE fuel_entries SET fuel_type = 'sp95e10' WHERE fuel_type = 'sp95';
+  `,
 ];
 
 /**
