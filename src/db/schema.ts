@@ -91,6 +91,12 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_parts_repair ON repair_parts(repair_id);
   `,
+  // v2 : la motorisation « hybride gazole » est retirée (aucun modèle en Europe) :
+  // les véhicules et pleins concernés passent au gazole.
+  `
+  UPDATE vehicles SET fuel_type = 'gazole' WHERE fuel_type = 'hybride_gazole';
+  UPDATE fuel_entries SET fuel_type = 'gazole' WHERE fuel_type = 'hybride_gazole';
+  `,
 ];
 
 /**

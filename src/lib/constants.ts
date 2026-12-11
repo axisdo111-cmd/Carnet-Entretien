@@ -13,7 +13,6 @@ export const FUEL_TYPES: { value: FuelType; label: string }[] = [
   { value: 'gpl', label: 'GPL' },
   { value: 'electrique', label: 'Électrique' },
   { value: 'hybride_essence', label: 'Hybride essence' },
-  { value: 'hybride_gazole', label: 'Hybride gazole' },
 ];
 
 /**
@@ -25,7 +24,6 @@ export const FUEL_TYPES: { value: FuelType; label: string }[] = [
 export function fuelChoicesFor(vehicleFuel: FuelType): FuelType[] {
   switch (vehicleFuel) {
     case 'gazole':
-    case 'hybride_gazole':
       return ['gazole'];
     case 'sp95':
     case 'sp95e10':
@@ -43,7 +41,6 @@ export function fuelChoicesFor(vehicleFuel: FuelType): FuelType[] {
 
 /** Carburant présélectionné au plein : celui du véhicule, ou le carburant d'un hybride. */
 export function defaultFuelFor(vehicleFuel: FuelType): FuelType {
-  if (vehicleFuel === 'hybride_gazole') return 'gazole';
   if (vehicleFuel === 'hybride_essence') return 'sp95e10';
   return vehicleFuel;
 }
@@ -98,8 +95,8 @@ export function operationsForFuel(fuel: FuelType): { value: string; label: strin
     if (fuel === 'electrique') {
       return !['vidange', 'filtre_huile', 'filtre_air', 'filtre_gazole', 'filtre_essence', 'bougies', 'courroie'].includes(o.value);
     }
-    if (o.value === 'filtre_gazole') return fuel === 'gazole' || fuel === 'hybride_gazole';
-    if (o.value === 'filtre_essence' || o.value === 'bougies') return fuel !== 'gazole' && fuel !== 'hybride_gazole';
+    if (o.value === 'filtre_gazole') return fuel === 'gazole';
+    if (o.value === 'filtre_essence' || o.value === 'bougies') return fuel !== 'gazole';
     return true;
   });
 }

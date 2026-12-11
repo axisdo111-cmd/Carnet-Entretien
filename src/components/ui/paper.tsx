@@ -101,11 +101,21 @@ export function FormScreen({ children }: { children: ReactNode }) {
  * Fiche bristol légèrement ombrée, avec le filet rouge des fiches d'index en haut.
  * Les lignes bleues sont tracées par les lignes de contenu (`InfoLine`, champs),
  * pour toujours passer sous le texte.
+ *
+ * @param compact Marges intérieures réduites, pour les fiches d'historique.
  */
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Card({
+  children,
+  style,
+  compact = false,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  compact?: boolean;
+}) {
   return (
     <View style={[styles.cardShadow, style]}>
-      <View style={styles.card}>
+      <View style={[styles.card, compact && styles.cardCompact]}>
         <Texture source={SHEET} />
         <View pointerEvents="none" style={styles.cardTopRule} />
         {children}
@@ -142,5 +152,6 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     overflow: 'hidden',
   },
+  cardCompact: { paddingHorizontal: Spacing.md, paddingTop: Spacing.md, paddingBottom: Spacing.sm, gap: 0 },
   cardTopRule: { position: 'absolute', left: 0, right: 0, top: 6, height: 1, backgroundColor: C.margin },
 });

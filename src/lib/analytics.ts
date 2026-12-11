@@ -12,7 +12,6 @@ import type { FuelEntry, FuelType, MaintenanceEntry, RepairWithTotal, Vehicle } 
  */
 export const CO2_FACTORS: Record<FuelType, number> = {
   gazole: 2.65,
-  hybride_gazole: 2.65,
   sp95: 2.31,
   sp98: 2.31,
   sp95e10: 2.24,

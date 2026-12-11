@@ -2,13 +2,14 @@
  * Écran « fiche véhicule » : identité, accès rapides (analyse, carburant, ajout), échéances,
  * relevé des coûts, derniers remplacements et historique en trois intercalaires.
  *
- * L'historique est une liste virtualisée : seules les fiches visibles sont dessinées,
- * ce qui garde l'écran fluide avec des centaines de pleins.
+ * L'historique de chaque intercalaire est un Rolodex : la fiche la plus récente en tête,
+ * les bandeaux des suivantes en dessous ; on glisse vers le haut pour remonter le temps.
+ * Seules ces trois fiches sont dessinées, ce qui garde l'écran fluide avec des centaines de pleins.
  */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -22,13 +23,22 @@ import {
   PaperPage,
   PlusIcon,
   PumpIcon,
+  Rolodex,
   Row,
   SectionTitle,
   StampBadge,
   T,
   TapedPhoto,
 } from '@/components/ui';
-import { FuelRow, MaintenanceRow, RepairRow } from '@/components/vehicle/entry-rows';
+import {
+  EntryStrip,
+  fuelStrip,
+  FuelRow,
+  maintenanceStrip,
+  MaintenanceRow,
+  repairStrip,
+  RepairRow,
+} from '@/components/vehicle/entry-rows';
 import { TabDividers } from '@/components/vehicle/tab-dividers';
 import { Fonts, MarginInset, Spacing, useTheme } from '@/constants/theme';
 import { getLastMileage, getVehicle, lastOperations, listFuel, listMaintenance, listRepairs } from '@/db';
@@ -42,11 +52,11 @@ import type { FuelEntry, MaintenanceEntry, RepairWithTotal } from '@/lib/types';
 /** Intercalaire affiché. */
 type Tab = 'fuel' | 'maintenance' | 'repairs';
 
-/** Libellé de l'intercalaire et du tampon d'ajout correspondant. */
-const TABS: { value: Tab; label: string; fab: string }[] = [
-  { value: 'fuel', label: 'Pleins', fab: 'Plein' },
-  { value: 'maintenance', label: 'Entretiens', fab: 'Entretien' },
-  { value: 'repairs', label: 'Pannes', fab: 'Panne' },
+/** Libellé de l'intercalaire, du tampon d'ajout et d'une fiche (compteur du Rolodex). */
+const TABS: { value: Tab; label: string; fab: string; noun: string }[] = [
+  { value: 'fuel', label: 'Pleins', fab: 'Plein', noun: 'Plein' },
+  { value: 'maintenance', label: 'Entretiens', fab: 'Entretien', noun: 'Entretien' },
+  { value: 'repairs', label: 'Pannes', fab: 'Panne', noun: 'Panne' },
 ];
 
 /** Message affiché quand l'intercalaire est vide. */
@@ -66,14 +76,20 @@ const FORM_PATH: Record<Tab, '/fuel-form' | '/maintenance-form' | '/repair-form'
 /** Opérations dont on affiche toujours le dernier remplacement. */
 const TRACKED_OPS = ['vidange', 'filtre_huile', 'filtre_air', 'filtre_habitacle', 'filtre_gazole', 'filtre_essence'];
 
-/** Élément de l'historique, étiqueté par son type pour choisir la bonne ligne. */
+/** Élément de l'historique, étiqueté par son type pour choisir la bonne fiche. */
 type ListEntry =
   | (FuelEntry & { kind: 'fuel' })
   | (MaintenanceEntry & { kind: 'maintenance' })
   | (RepairWithTotal & { kind: 'repairs' });
 
-/** Espace vertical entre deux fiches de l'historique. */
-const Gap = () => <View style={{ height: Spacing.lg }} />;
+/** Clé unique d'un élément de l'historique, tous types confondus. */
+const entryKey = (item: ListEntry) => `${item.kind}-${item.id}`;
+
+/** Bandeau « date · dépense » d'un élément, sous la fiche de tête du Rolodex. */
+function renderStrip(item: ListEntry) {
+  const content = item.kind === 'fuel' ? fuelStrip(item) : item.kind === 'maintenance' ? maintenanceStrip(item) : repairStrip(item);
+  return <EntryStrip {...content} />;
+}
 
 /** Écran de la fiche d'un véhicule (route `/vehicle/[id]`). */
 export default function VehicleDetailScreen() {
@@ -148,130 +164,132 @@ export default function VehicleDetailScreen() {
           ),
         }}
       />
-      <FlatList<ListEntry>
-        data={entries}
-        keyExtractor={(item) => `${item.kind}-${item.id}`}
-        initialNumToRender={8}
-        windowSize={7}
+      <ScrollView
         contentContainerStyle={{
           paddingLeft: MarginInset,
           paddingRight: Spacing.lg,
           paddingTop: Spacing.lg,
           paddingBottom: insets.bottom + 110,
-        }}
-        ItemSeparatorComponent={Gap}
-        ListHeaderComponent={
-          <View style={{ gap: Spacing.lg, marginBottom: Spacing.lg }}>
-            {/* Identité */}
-            {v.photo_uri ? <TapedPhoto uri={v.photo_uri} width="88%" height={200} rotate={-1.5} /> : null}
-            <Card>
-              <View style={{ gap: 2 }}>
-                <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <T variant="title" style={{ flex: 1 }}>{[v.brand, v.model].filter(Boolean).join(' ') || v.name}</T>
-                  {v.usage === 'pro' ? <StampBadge text="Pro" rotate={-6} /> : null}
-                </Row>
-                <InfoLine label="Immatriculation" value={v.plate ?? '—'} />
-                <InfoLine label="VIN" value={v.vin ?? '—'} />
-                <InfoLine label="Carburant" value={fuelLabel(v.fuel_type)} />
-                {v.year ? <InfoLine label="Année" value={String(v.year)} /> : null}
-                {v.first_registration ? <InfoLine label="1re mise en circulation" value={formatDate(v.first_registration)} /> : null}
-                <InfoLine label="Usage" value={USAGES.find((u) => u.value === v.usage)?.label ?? v.usage} />
-                <InfoLine label="Kilométrage actuel" value={formatKm(lastMileage)} />
-              </View>
-            </Card>
-
-            {/* Accès rapides */}
-            <Row style={{ gap: Spacing.sm }}>
-              <IconButton
-                label="Analyse du véhicule"
-                icon={(col) => <ChartIcon color={col} />}
-                style={{ flex: 1 }}
-                onPress={() => router.push({ pathname: '/analysis', params: { vehicleId: String(vehicleId) } })}
-              />
-              <IconButton
-                label="Registre carburant"
-                icon={(col) => <PumpIcon color={col} />}
-                style={{ flex: 1 }}
-                onPress={() => router.push({ pathname: '/fuel-list', params: { vehicleId: String(vehicleId) } })}
-              />
-              <IconButton
-                label="Ajouter un plein"
-                variant="primary"
-                icon={(col) => <PlusIcon color={col} />}
-                style={{ flex: 1 }}
-                onPress={() => openForm('fuel')}
-              />
+          gap: Spacing.lg,
+        }}>
+        {/* Identité */}
+        {v.photo_uri ? <TapedPhoto uri={v.photo_uri} width="88%" height={200} rotate={-1.5} /> : null}
+        <Card>
+          <View style={{ gap: 2 }}>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <T variant="title" style={{ flex: 1 }}>{[v.brand, v.model].filter(Boolean).join(' ') || v.name}</T>
+              {v.usage === 'pro' ? <StampBadge text="Pro" rotate={-6} /> : null}
             </Row>
-
-            {/* Échéances et réparations en cours */}
-            {dueAlerts.length > 0 || openRepairs > 0 ? (
-              <Card style={{ transform: [{ rotate: '0.6deg' }] }}>
-                <T style={{ fontFamily: Fonts.typewriter, fontSize: 13, color: c.danger, letterSpacing: 1 }}>À NE PAS OUBLIER</T>
-                {dueAlerts.map((a, i) => (
-                  <T key={i} style={{ color: a.overdue ? c.danger : c.warning }}>
-                    {a.overdue ? '⚠️ En retard : ' : '⏰ Bientôt : '}
-                    {a.label}
-                  </T>
-                ))}
-                {openRepairs > 0 ? <T style={{ color: c.warning }}>🔧 {openRepairs} réparation(s) en cours</T> : null}
-              </Card>
-            ) : null}
-
-            {/* Relevé des coûts */}
-            <Card>
-              <T style={{ fontFamily: Fonts.title, fontSize: 21 }}>Relevé</T>
-              <InfoLine
-                label="Conso. moyenne"
-                value={consumption.average != null ? `${formatNumber(consumption.average, 1)} ${unit}/100 km` : '—'}
-              />
-              <InfoLine label="Carburant" value={formatEuro(fuelCost)} />
-              <InfoLine label="Entretiens" value={formatEuro(maintenanceCost)} />
-              <InfoLine label="Réparations" value={formatEuro(repairCost)} />
-              <InfoLine label="Distance suivie" value={formatKm(distance)} />
-              <InfoLine label="Coût au km" value={distance > 0 ? `${formatNumber(totalCost / distance, 3)} €` : '—'} />
-              <View style={{ height: 1.5, backgroundColor: c.text, opacity: 0.6, marginTop: 4 }} />
-              <InfoLine label="TOTAL" value={<T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{formatEuro(totalCost)}</T>} />
-            </Card>
-
-            {/* Derniers filtres / vidange */}
-            {lastOps.size > 0 ? (
-              <Card>
-                <T style={{ fontFamily: Fonts.title, fontSize: 21 }}>Derniers remplacements</T>
-                {TRACKED_OPS.filter((op) => lastOps.has(op)).map((op) => {
-                  const o = lastOps.get(op)!;
-                  return (
-                    <InfoLine
-                      key={op}
-                      label={operationLabel(op)}
-                      value={`${formatDate(o.date)} · ${formatKm(o.mileage)}${lastMileage != null ? ` (il y a ${formatKm(lastMileage - o.mileage)})` : ''}`}
-                    />
-                  );
-                })}
-              </Card>
-            ) : null}
-
-            <TabDividers tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: counts[t.value] }))} value={tab} onChange={setTab} />
+            <InfoLine label="Immatriculation" value={v.plate ?? '—'} />
+            <InfoLine label="VIN" value={v.vin ?? '—'} />
+            <InfoLine label="Carburant" value={fuelLabel(v.fuel_type)} />
+            {v.year ? <InfoLine label="Année" value={String(v.year)} /> : null}
+            {v.first_registration ? <InfoLine label="1re mise en circulation" value={formatDate(v.first_registration)} /> : null}
+            <InfoLine label="Usage" value={USAGES.find((u) => u.value === v.usage)?.label ?? v.usage} />
+            <InfoLine label="Kilométrage actuel" value={formatKm(lastMileage)} />
           </View>
-        }
-        ListEmptyComponent={<EmptyState title={EMPTY[tab].title} hint={EMPTY[tab].hint} />}
-        ListFooterComponent={
-          v.notes ? (
-            <View style={{ marginTop: Spacing.lg, gap: Spacing.sm }}>
-              <SectionTitle>Notes</SectionTitle>
-              <T variant="muted">{v.notes}</T>
-            </View>
-          ) : undefined
-        }
-        renderItem={({ item }) =>
-          item.kind === 'fuel' ? (
-            <FuelRow e={item} consumption={consumptionById.get(item.id)} onPress={() => openForm('fuel', item.id)} />
-          ) : item.kind === 'maintenance' ? (
-            <MaintenanceRow e={item} onPress={() => openForm('maintenance', item.id)} />
-          ) : (
-            <RepairRow r={item} onPress={() => openForm('repairs', item.id)} />
-          )
-        }
-      />
+        </Card>
+
+        {/* Accès rapides */}
+        <Row style={{ gap: Spacing.sm }}>
+          <IconButton
+            label="Analyse du véhicule"
+            icon={(col) => <ChartIcon color={col} />}
+            style={{ flex: 1 }}
+            onPress={() => router.push({ pathname: '/analysis', params: { vehicleId: String(vehicleId) } })}
+          />
+          <IconButton
+            label="Registre carburant"
+            icon={(col) => <PumpIcon color={col} />}
+            style={{ flex: 1 }}
+            onPress={() => router.push({ pathname: '/fuel-list', params: { vehicleId: String(vehicleId) } })}
+          />
+          <IconButton
+            label="Ajouter un plein"
+            variant="primary"
+            icon={(col) => <PlusIcon color={col} />}
+            style={{ flex: 1 }}
+            onPress={() => openForm('fuel')}
+          />
+        </Row>
+
+        {/* Échéances et réparations en cours */}
+        {dueAlerts.length > 0 || openRepairs > 0 ? (
+          <Card style={{ transform: [{ rotate: '0.6deg' }] }}>
+            <T style={{ fontFamily: Fonts.typewriter, fontSize: 13, color: c.danger, letterSpacing: 1 }}>À NE PAS OUBLIER</T>
+            {dueAlerts.map((a, i) => (
+              <T key={i} style={{ color: a.overdue ? c.danger : c.warning }}>
+                {a.overdue ? '⚠️ En retard : ' : '⏰ Bientôt : '}
+                {a.label}
+              </T>
+            ))}
+            {openRepairs > 0 ? <T style={{ color: c.warning }}>🔧 {openRepairs} réparation(s) en cours</T> : null}
+          </Card>
+        ) : null}
+
+        {/* Relevé des coûts */}
+        <Card>
+          <T style={{ fontFamily: Fonts.title, fontSize: 21 }}>Relevé</T>
+          <InfoLine
+            label="Conso. moyenne"
+            value={consumption.average != null ? `${formatNumber(consumption.average, 1)} ${unit}/100 km` : '—'}
+          />
+          <InfoLine label="Carburant" value={formatEuro(fuelCost)} />
+          <InfoLine label="Entretiens" value={formatEuro(maintenanceCost)} />
+          <InfoLine label="Réparations" value={formatEuro(repairCost)} />
+          <InfoLine label="Distance suivie" value={formatKm(distance)} />
+          <InfoLine label="Coût au km" value={distance > 0 ? `${formatNumber(totalCost / distance, 3)} €` : '—'} />
+          <View style={{ height: 1.5, backgroundColor: c.text, opacity: 0.6, marginTop: 4 }} />
+          <InfoLine label="TOTAL" value={<T variant="ink" style={{ fontWeight: '700', fontSize: 19 }}>{formatEuro(totalCost)}</T>} />
+        </Card>
+
+        {/* Derniers filtres / vidange */}
+        {lastOps.size > 0 ? (
+          <Card>
+            <T style={{ fontFamily: Fonts.title, fontSize: 21 }}>Derniers remplacements</T>
+            {TRACKED_OPS.filter((op) => lastOps.has(op)).map((op) => {
+              const o = lastOps.get(op)!;
+              return (
+                <InfoLine
+                  key={op}
+                  label={operationLabel(op)}
+                  value={`${formatDate(o.date)} · ${formatKm(o.mileage)}${lastMileage != null ? ` (il y a ${formatKm(lastMileage - o.mileage)})` : ''}`}
+                />
+              );
+            })}
+          </Card>
+        ) : null}
+
+        <TabDividers tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: counts[t.value] }))} value={tab} onChange={setTab} />
+
+        {entries.length ? (
+          <Rolodex<ListEntry>
+            key={tab}
+            items={entries}
+            keyOf={entryKey}
+            noun={currentTab.noun}
+            renderStrip={renderStrip}
+            renderCard={(item) =>
+              item.kind === 'fuel' ? (
+                <FuelRow e={item} consumption={consumptionById.get(item.id)} onPress={() => openForm('fuel', item.id)} />
+              ) : item.kind === 'maintenance' ? (
+                <MaintenanceRow e={item} onPress={() => openForm('maintenance', item.id)} />
+              ) : (
+                <RepairRow r={item} onPress={() => openForm('repairs', item.id)} />
+              )
+            }
+          />
+        ) : (
+          <EmptyState title={EMPTY[tab].title} hint={EMPTY[tab].hint} />
+        )}
+
+        {v.notes ? (
+          <View style={{ gap: Spacing.sm }}>
+            <SectionTitle>Notes</SectionTitle>
+            <T variant="muted">{v.notes}</T>
+          </View>
+        ) : null}
+      </ScrollView>
 
       <Fab label={currentTab.fab} onPress={() => openForm(tab)} />
     </PaperPage>

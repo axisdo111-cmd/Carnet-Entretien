@@ -1,5 +1,5 @@
 /**
- * Mise en page racine : polices, thème de navigation, base SQLite et pile d'écrans.
+ * Mise en page racine : gestes, polices, thème de navigation, base SQLite et pile d'écrans.
  *
  * L'écran de démarrage reste affiché jusqu'au chargement des polices et à l'ouverture
  * (et la migration) de la base.
@@ -13,6 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { Suspense, useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Loading } from '@/components/ui';
 import { Fonts, Paper } from '@/constants/theme';
@@ -57,32 +58,35 @@ export default function RootLayout() {
   // (en cas d'erreur, on continue avec les polices système).
   if (!fontsLoaded && !fontError) return null;
 
+  // Racine des gestes (feuilletage du Rolodex) : elle doit envelopper toute l'application.
   return (
-    <ThemeProvider value={navTheme}>
-      <StatusBar style="dark" />
-      <Suspense fallback={<Loading />}>
-        <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded} useSuspense>
-          <HideSplash />
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: Paper.header },
-              headerTintColor: Paper.text,
-              headerTitleStyle: { fontFamily: Fonts.title, fontSize: 24, color: Paper.text },
-              headerShadowVisible: true,
-              contentStyle: { backgroundColor: Paper.background },
-            }}>
-            <Stack.Screen name="index" options={{ title: "Carnet d'entretien" }} />
-            <Stack.Screen name="vehicle/[id]" options={{ title: '' }} />
-            <Stack.Screen name="vehicle-form" options={{ title: 'Véhicule', presentation: 'modal' }} />
-            <Stack.Screen name="fuel-form" options={{ title: 'Plein', presentation: 'modal' }} />
-            <Stack.Screen name="maintenance-form" options={{ title: 'Entretien', presentation: 'modal' }} />
-            <Stack.Screen name="repair-form" options={{ title: 'Panne / réparation', presentation: 'modal' }} />
-            <Stack.Screen name="import" options={{ title: 'Importer', presentation: 'modal' }} />
-            <Stack.Screen name="analysis" options={{ title: 'Analyse' }} />
-            <Stack.Screen name="fuel-list" options={{ title: 'Carburant' }} />
-          </Stack>
-        </SQLiteProvider>
-      </Suspense>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider value={navTheme}>
+        <StatusBar style="dark" />
+        <Suspense fallback={<Loading />}>
+          <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded} useSuspense>
+            <HideSplash />
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: Paper.header },
+                headerTintColor: Paper.text,
+                headerTitleStyle: { fontFamily: Fonts.title, fontSize: 24, color: Paper.text },
+                headerShadowVisible: true,
+                contentStyle: { backgroundColor: Paper.background },
+              }}>
+              <Stack.Screen name="index" options={{ title: "Carnet d'entretien" }} />
+              <Stack.Screen name="vehicle/[id]" options={{ title: '' }} />
+              <Stack.Screen name="vehicle-form" options={{ title: 'Véhicule', presentation: 'modal' }} />
+              <Stack.Screen name="fuel-form" options={{ title: 'Plein', presentation: 'modal' }} />
+              <Stack.Screen name="maintenance-form" options={{ title: 'Entretien', presentation: 'modal' }} />
+              <Stack.Screen name="repair-form" options={{ title: 'Panne / réparation', presentation: 'modal' }} />
+              <Stack.Screen name="import" options={{ title: 'Importer', presentation: 'modal' }} />
+              <Stack.Screen name="analysis" options={{ title: 'Analyse' }} />
+              <Stack.Screen name="fuel-list" options={{ title: 'Carburant' }} />
+            </Stack>
+          </SQLiteProvider>
+        </Suspense>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

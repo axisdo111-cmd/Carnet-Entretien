@@ -35,6 +35,9 @@ L'export CSV permet de les sauvegarder ou de les ouvrir dans un tableur.
   kilométrage initial, date de 1re mise en circulation.
 - Fiche véhicule avec trois pictogrammes d'accès rapide (📊 analyse, ⛽ registre carburant, ＋ ajout d'un plein), relevé des coûts
   (carburant, entretiens, réparations, coût au km), derniers remplacements (vidange, filtres) et alertes d'échéance.
+- Historique en trois intercalaires (pleins, entretiens, pannes) présenté en **Rolodex** : la fiche la plus récente
+  en tête, les bandeaux « date · dépense » des deux suivantes en dessous ; on glisse vers le haut pour remonter
+  le temps, vers le bas pour revenir. Toucher une fiche l'ouvre pour la corriger.
 
 ### Pleins de carburant
 - Saisie : date, kilométrage (avec **rappel du dernier plein**), montant total, volume, **plein complet ou partiel**.
@@ -134,8 +137,9 @@ src/
 │   │   ├── buttons.tsx           tampons encreurs (texte, pictogramme, ajout flottant)
 │   │   ├── fields.tsx            champs de saisie, date, options
 │   │   ├── decor.tsx             tampons, photo scotchée
+│   │   ├── rolodex.tsx           pile de fiches feuilletée d'un geste (historique)
 │   │   └── icons.tsx             pictogrammes SVG
-│   ├── vehicle/                accueil et fiche véhicule (carte, lignes d'historique, intercalaires)
+│   ├── vehicle/                accueil et fiche véhicule (carte, fiches et bandeaux d'historique, intercalaires)
 │   ├── fuel/                   formulaire de plein (rappel, complet/partiel, station, récapitulatif)
 │   └── analysis/               bilan, comparaison, graphique mensuel, liste des mois
 ├── db/                       base SQLite locale

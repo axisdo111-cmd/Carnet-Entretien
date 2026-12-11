@@ -7,10 +7,12 @@
  * - `fields`  : champs de saisie, date, options
  * - `decor`   : tampons, photo scotchée
  * - `icons`   : pictogrammes SVG
+ * - `rolodex` : pile de fiches feuilletée d'un geste
  */
 export * from './buttons';
 export * from './decor';
 export * from './fields';
 export * from './icons';
 export * from './paper';
+export * from './rolodex';
 export * from './text';

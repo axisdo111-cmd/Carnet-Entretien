@@ -17,8 +17,7 @@ export type FuelType =
   | 'e85'
   | 'gpl'
   | 'electrique'
-  | 'hybride_essence'
-  | 'hybride_gazole';
+  | 'hybride_essence';
 
 /** Véhicule (table `vehicles`). */
 export interface Vehicle {
