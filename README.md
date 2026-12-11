@@ -159,3 +159,7 @@ npx tsc --noEmit     # types
 npx expo lint        # lint
 npx expo-doctor      # dépendances et configuration
 ```
+
+## Licence
+
+Distribué sous licence [MIT](LICENSE) — © 2026 moncv.net.
